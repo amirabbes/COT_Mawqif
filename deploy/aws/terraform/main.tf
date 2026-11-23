@@ -375,7 +375,7 @@ resource "aws_iam_role_policy_attachment" "dlm" {
 
 # Un instantané du disque de données chaque nuit, 7 conservés.
 resource "aws_dlm_lifecycle_policy" "data" {
-  description        = "${var.project} : instantanés quotidiens du disque de données"
+  description        = "${var.project} daily snapshots of the data volume" # ASCII seulement : AWS refuse ":" et les accents ici
   execution_role_arn = aws_iam_role.dlm.arn
   state              = "ENABLED"
 
