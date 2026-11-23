@@ -1,0 +1,8 @@
+# État Terraform : contient tous les secrets générés (mots de passe, clés). Ne jamais pousser.
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+*.tfvars
+!terraform.tfvars.example
+# Le fichier de verrouillage des fournisseurs (.terraform.lock.hcl) DOIT être commité.

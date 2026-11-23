@@ -1,0 +1,6 @@
+# Scripts exécutés sur Linux (serveur AWS, conteneurs) : fins de ligne Unix obligatoires, même si le dépôt est cloné sous Windows.
+*.sh text eol=lf
+*.tf text eol=lf
+*.tftpl text eol=lf
+deploy/aws/Caddyfile text eol=lf
+docker-compose*.yml text eol=lf

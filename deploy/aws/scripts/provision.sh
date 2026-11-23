@@ -1,0 +1,162 @@
+#!/usr/bin/env bash
+# Provisionnement idempotent du serveur. Lancé au premier démarrage (par bootstrap.sh) puis à chaque mise à jour
+# (par update.sh). Lit la configuration dans SSM Parameter Store, écrit .env, met DuckDNS à jour, génère les
+# certificats de test du broker MQTT, puis démarre toute la pile Docker Compose.
+set -Eeuo pipefail
+
+main() {
+  # shellcheck disable=SC1091
+  source /etc/mawqif/aws.conf
+  export AWS_DEFAULT_REGION="$REGION" HOME=/root
+  local app=/opt/mawqif
+  mkdir -p /var/log/mawqif
+  exec > >(tee -a /var/log/mawqif/provision.log) 2>&1
+  cd "$app"
+
+  status() { aws ssm put-parameter --name "$PREFIX/status" --type String --overwrite --value "$1" >/dev/null 2>&1 || true; }
+  trap 'status "ECHEC du deploiement (ligne $LINENO). Voir /var/log/mawqif/provision.log (aws ssm start-session)"' ERR
+
+  echo ">>> $(date -Is) provisionnement Mawqif"
+  status "Lecture de la configuration"
+
+  declare -A p
+  while IFS=$'\t' read -r name value; do
+    p["${name#"$PREFIX"/}"]="$value"
+  done < <(aws ssm get-parameters-by-path --path "$PREFIX" --recursive --with-decryption \
+             --query 'Parameters[].[Name,Value]' --output text)
+  local key
+  for key in domain acme_email public_ip mongo_password mqtt_password truststore_password jwt_secret \
+             command_signing_key seed_admin_password seed_operator_password seed_driver_password duckdns_token; do
+    [ -n "${p[$key]:-}" ] || { echo "Parametre SSM manquant : $PREFIX/$key"; exit 1; }
+  done
+  local domain="${p[domain]}"
+
+  # --- .env : lu par docker compose et par infra/setup-dev.sh (fichier ignoré par Git, droits 600) ---
+  (
+    umask 077
+    cat > "$app/.env" <<ENV
+COMPOSE_PROJECT_NAME=mawqif
+MONGO_USER=mawqif
+MONGO_PASSWORD=${p[mongo_password]}
+MQTT_USER=mawqif
+MQTT_PASSWORD=${p[mqtt_password]}
+TRUSTSTORE_PASSWORD=${p[truststore_password]}
+IAM_JWT_SECRET=${p[jwt_secret]}
+COMMAND_SIGNING_KEY=${p[command_signing_key]}
+IAM_SEED_ADMIN_PASSWORD=${p[seed_admin_password]}
+IAM_SEED_OPERATOR_PASSWORD=${p[seed_operator_password]}
+IAM_SEED_DRIVER_PASSWORD=${p[seed_driver_password]}
+WF_ENV=aws
+CORS_ENABLED=false
+DOMAIN=${domain}
+ACME_EMAIL=${p[acme_email]}
+HOSTS_API_URL=https://api.${domain}
+HOSTS_IAM_URL=https://iam.${domain}
+ENV
+  )
+
+  # --- DuckDNS : mise à jour immédiate puis toutes les 5 minutes (minuteur systemd) ---
+  status "Mise a jour de DuckDNS"
+  bash "$app/deploy/aws/scripts/duckdns-update.sh"
+  install_units
+
+  # Let's Encrypt échoue (et limite les nouvelles tentatives) si le nom ne pointe pas encore ici : on attend.
+  status "Attente de la propagation DNS de $domain"
+  local ok=0 host ip
+  for _ in $(seq 1 60); do
+    ok=1
+    for host in www admin api iam; do
+      ip="$(getent hosts "$host.$domain" | awk '{print $1; exit}' || true)"
+      [ "$ip" = "${p[public_ip]}" ] || ok=0
+    done
+    [ "$ok" = 1 ] && break
+    sleep 10
+  done
+  [ "$ok" = 1 ] || echo "ATTENTION : $domain ne pointe pas encore vers ${p[public_ip]} ; Caddy reessaiera tout seul."
+
+  # --- Certificats de test du broker MQTT (CA + certificat + truststore) : générés une seule fois ---
+  if [ ! -f "$app/infra/certs/truststore.jks" ]; then
+    status "Generation des certificats MQTT"
+    docker run --rm -v "$app:/work" -w /work maven:3.9-eclipse-temurin-25 \
+      sh -c 'command -v openssl >/dev/null || { apt-get update -qq && apt-get install -y -qq openssl; }; bash infra/setup-dev.sh'
+  fi
+
+  # --- Propriétés des scripts .cli de l'enseignant pour l'environnement « aws » ---
+  local wf="$app/infra/wildfly"
+  printf 'default.path=/var/opt/wildfly/www/root\ndefault.aliases=www.%s\ndefault.domains=%s\n' "$domain" "$domain" > "$wf/default-host-aws.properties"
+  printf 'host.path=/var/opt/wildfly/www/admin\nhost.aliases=admin.%s\nhost.key=admin\nhost.domains=%s\n' "$domain" "$domain" > "$wf/admin-host-aws.properties"
+  printf 'api.name=api\napi.version=1.0\napi.aliases=api.%s\napi.context=app-context\napi.domains=%s\n' "$domain" "$domain" > "$wf/api-aws.properties"
+  printf 'api.name=iam\napi.version=1.0\napi.aliases=iam.%s\napi.context=app-context\napi.domains=%s\n' "$domain" "$domain" > "$wf/iam-aws.properties"
+
+  # --- Pile complète : compilation des WAR et des frontends, scripts .cli, WildFly, MongoDB, Mosquitto, Caddy ---
+  status "Compilation et demarrage (5 a 10 minutes la premiere fois)"
+  docker compose -f docker-compose.yml -f docker-compose.hosts.yml -f docker-compose.aws.yml up -d --remove-orphans
+
+  # --- Vérification de bout en bout : HTTPS valide sur les quatre sites ---
+  status "Attente des sites en HTTPS (certificats Let's Encrypt)"
+  local code all_ok=0
+  for _ in $(seq 1 90); do
+    all_ok=1
+    for host in www admin api iam; do
+      local path=/
+      case "$host" in api | iam) path=/v1/health ;; esac
+      code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 8 "https://$host.$domain$path" || true)"
+      [ "$code" = 200 ] || all_ok=0
+    done
+    [ "$all_ok" = 1 ] && break
+    sleep 10
+  done
+
+  trap - ERR
+  if [ "$all_ok" = 1 ]; then
+    status "OK $(date -Is) : https://www.$domain https://admin.$domain"
+    echo ">>> Deploiement termine : https://www.$domain"
+  else
+    status "ATTENTION $(date -Is) : un des sites ne repond pas encore en HTTPS. Voir /var/log/mawqif/provision.log et 'docker compose logs caddy wildfly'"
+    echo ">>> Un des sites ne repond pas encore en HTTPS."
+    exit 1
+  fi
+}
+
+# Minuteur DuckDNS et redémarrage de WildFly après un reboot de la machine.
+install_units() {
+  cat > /etc/systemd/system/mawqif-duckdns.service <<'UNIT'
+[Unit]
+Description=Mawqif : met a jour DuckDNS
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bash /opt/mawqif/deploy/aws/scripts/duckdns-update.sh
+UNIT
+  cat > /etc/systemd/system/mawqif-duckdns.timer <<'UNIT'
+[Unit]
+Description=Mawqif : DuckDNS toutes les 5 minutes
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=timers.target
+UNIT
+  cat > /etc/systemd/system/mawqif-boot.service <<'UNIT'
+[Unit]
+Description=Mawqif : redemarre WildFly quand MongoDB est pret (apres un reboot)
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bash /opt/mawqif/deploy/aws/scripts/boot.sh
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+  systemctl daemon-reload
+  systemctl enable --now mawqif-duckdns.timer
+  systemctl enable mawqif-boot.service
+}
+
+main "$@"

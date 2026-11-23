@@ -1,0 +1,14 @@
+# Copier ce fichier en « terraform.tfvars » (ignoré par Git) puis remplir les trois lignes obligatoires.
+# Le jeton peut aussi être donné par une variable d'environnement : $env:TF_VAR_duckdns_token = "..."
+
+duckdns_subdomain = "mawqif"              # donne mawqif.duckdns.org (à créer d'abord sur https://www.duckdns.org)
+duckdns_token     = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+acme_email        = "vous@example.com"    # alertes Let's Encrypt
+
+# --- Facultatif ---
+# region             = "eu-west-3"
+# instance_type      = "t3.small"       # offre gratuite ; plus de mémoire : "c7i-flex.large" (gratuit, selon la région) ou "t3.medium"
+# repo_url           = "https://github.com/amirabbes/COT_Mawqif.git"
+# repo_branch        = "main"
+# git_token          = ""                  # seulement si le dépôt est privé (jeton GitHub en lecture seule)
+# mqtt_allowed_cidrs = ["41.226.1.2/32"]   # IP publique de la Raspberry Pi, pour ouvrir le port MQTT TLS 1882

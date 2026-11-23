@@ -174,6 +174,13 @@ Le backend utilise le pilote MongoDB synchrone déjà empaqueté dans le WAR, av
 | PWA automobiliste | `http://localhost:5173` |
 | PWA exploitant | `http://localhost:5174` |
 
+### Déploiement AWS
+
+`deploy/aws/` (Terraform) crée un VPC, un serveur EC2 (Amazon Linux 2023) avec disque de données séparé et IP fixe, les secrets dans SSM Parameter Store
+et des sauvegardes quotidiennes. Au démarrage, le serveur clone le dépôt et lance `docker-compose.yml` + `docker-compose.hosts.yml` + `docker-compose.aws.yml` :
+Caddy termine le HTTPS (Let's Encrypt, nom DuckDNS) et transmet à WildFly, qui sert les PWA et les deux WAR par hôtes virtuels (scripts de l'enseignant).
+Choix EC2 plutôt qu'ECS : une seule instance du backend (verrou de réservation local), MongoDB avec disque, coût. Détails : `deploy/aws/README.md`.
+
 ## 7. Sécurité (cible)
 
 DTLS 1.2 (CoAP), TLS 1.3 (MQTT, HTTPS), mTLS X.509 pour les objets, OAuth 2.0 (service `iam`, jetons JWT) pour les PWA, commandes de barrière signées avec expiration, journal d'audit. Déjà en place en local : TLS 1.3 + identifiant/mot de passe sur Mosquitto, signature HMAC des commandes.

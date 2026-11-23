@@ -182,7 +182,12 @@ Si un appareil n'arrive pas à se connecter : vérifier qu'il est sur le même r
 peut changer d'un réseau à l'autre : refaire `ipconfig` et utiliser la nouvelle (rien d'autre à reconfigurer ; en mode B, mettre à jour le fichier `hosts`).
 Le serveur n'a pas de HTTPS : ne l'exposer que sur un réseau de confiance et changer les mots de passe de `.env`.
 
-#### 4. Vrai domaine (production)
+#### 4. Déployer sur AWS
+
+Le déploiement complet sur AWS (serveur EC2, HTTPS Let's Encrypt, nom DuckDNS, secrets générés, sauvegardes) est décrit en Terraform :
+voir [`deploy/aws/README.md`](deploy/aws/README.md). Trois valeurs à renseigner, puis `terraform apply`.
+
+#### 5. Autre domaine (sans Terraform)
 
 Renseigner `infra/wildfly/*-prod.properties` (remplacer `your-domain.tld`), lancer le mode B avec `WF_ENV=prod`, `CORS_ENABLED=false`
 (WildFly ajoute alors lui-même les en-têtes CORS pour les origines `https://`), `IAM_JWT_SECRET` (même clé pour `iam` et `api`),

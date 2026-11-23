@@ -1,0 +1,51 @@
+# Mawqif — surcouche AWS (production) : à ajouter au mode « WildFly sert tout ».
+#
+#   docker compose -f docker-compose.yml -f docker-compose.hosts.yml -f docker-compose.aws.yml up -d
+#
+# Elle est lancée par deploy/aws/scripts/provision.sh (voir deploy/aws/README.md). Ce qu'elle change :
+#   - Caddy reçoit les ports 80 et 443, obtient les certificats Let's Encrypt et transmet à WildFly ;
+#   - WildFly, MongoDB et le port MQTT non chiffré ne sont plus publiés (accessibles seulement entre conteneurs) ;
+#   - la clé de signature des commandes de barrière vient du .env (le défaut de développement est public).
+# Variables lues dans .env : DOMAIN, ACME_EMAIL, COMMAND_SIGNING_KEY.
+
+services:
+
+  caddy:
+    image: caddy:2
+    container_name: mawqif-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:?DOMAIN manquant dans .env}
+      ACME_EMAIL: ${ACME_EMAIL:?ACME_EMAIL manquant dans .env}
+    volumes:
+      - ./deploy/aws/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data      # certificats : à conserver pour ne pas redemander à Let's Encrypt
+      - caddy_config:/config
+    depends_on:
+      - wildfly
+
+  # Sur une petite instance (2 Go) : compiler les frontends APRES les WAR, jamais en même temps (Maven + npm saturent la mémoire).
+  frontend-builder:
+    depends_on:
+      api-builder:
+        condition: service_completed_successfully
+
+  wildfly:
+    ports: !override []
+    environment:
+      COMMAND_SIGNING_KEY: ${COMMAND_SIGNING_KEY:?COMMAND_SIGNING_KEY manquant dans .env}
+
+  mongodb:
+    ports: !override []
+
+  mosquitto:
+    # Seul le port TLS reste publié ; le groupe de sécurité AWS ne l'ouvre que si mqtt_allowed_cidrs est renseigné.
+    ports: !override
+      - "1882:1882"
+
+volumes:
+  caddy_data:
+  caddy_config:

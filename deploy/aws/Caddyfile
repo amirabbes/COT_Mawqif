@@ -1,0 +1,19 @@
+# Caddy : termine le HTTPS (certificats Let's Encrypt obtenus et renouvelés automatiquement)
+# et transmet tout à WildFly, qui sert les frontends et les deux WAR par hôte virtuel.
+# Caddy conserve l'en-tête Host d'origine : c'est lui qui permet à WildFly de choisir www / admin / api / iam.
+{
+	email {$ACME_EMAIL}
+	servers {
+		protocols h1 h2
+	}
+}
+
+www.{$DOMAIN}, admin.{$DOMAIN}, api.{$DOMAIN}, iam.{$DOMAIN} {
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy wildfly:8080
+}
+
+{$DOMAIN} {
+	redir https://www.{$DOMAIN}{uri} permanent
+}

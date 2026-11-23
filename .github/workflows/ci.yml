@@ -99,3 +99,19 @@ jobs:
               --entrypoint sh quay.io/wildfly/wildfly:42.0.0.Final-jdk25 \
               -c 'sh /opt/mawqif-wildfly/apply-config.sh && sh /opt/mawqif-wildfly/apply-config.sh'
           done
+
+  terraform:
+    name: "Terraform AWS (format, validation, scripts)"
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: deploy/aws/terraform
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - run: terraform fmt -check -recursive
+      - run: terraform init -backend=false -input=false
+      - run: terraform validate
+      - name: Scripts du serveur (shellcheck)
+        working-directory: deploy/aws/scripts
+        run: shellcheck -x -s bash ./*.sh
