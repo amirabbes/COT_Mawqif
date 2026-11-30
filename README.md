@@ -197,4 +197,4 @@ Renseigner `infra/wildfly/*-prod.properties` (remplacer `your-domain.tld`), lanc
 
 ## Licence
 
-Projet académique COT, SUP'COM 2026/2027.
+Projet académique COT, SUP'COM 2026/2027...
