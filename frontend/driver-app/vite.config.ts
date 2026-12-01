@@ -2,8 +2,33 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 
-export default defineConfig({
-  server: { port: 5173, host: true },   
+// `npm run dev:aws` : interface lancée en local, données du serveur AWS. Vite relaie /remote-api et /remote-iam vers
+// https://api.<domaine> et https://iam.<domaine> : le navigateur ne parle qu'à localhost, donc pas de blocage CORS.
+// Domaine : variable MAWQIF_DOMAIN (par défaut mawqif.duckdns.org).
+const PORT = 5173
+const DOMAIN = process.env.MAWQIF_DOMAIN ?? 'mawqif.duckdns.org'
+const relay = (service: 'api' | 'iam') => ({
+  target: `https://${service}.${DOMAIN}`,
+  changeOrigin: true,
+  ws: service === 'api',
+  headers: { Origin: `https://www.${DOMAIN}` },
+  rewrite: (path: string) => path.replace(/^\/remote-(api|iam)/, ''),
+})
+
+export default defineConfig(({ mode }) => ({
+  server: {
+    port: PORT,
+    host: true,
+    proxy: mode === 'aws' ? { '/remote-api': relay('api'), '/remote-iam': relay('iam') } : undefined,
+  },
+  define: mode === 'aws'
+    ? {
+        'import.meta.env.VITE_API_URL': JSON.stringify(`http://localhost:${PORT}`),
+        'import.meta.env.VITE_API_PREFIX': JSON.stringify('/remote-api'),
+        'import.meta.env.VITE_IAM_URL': JSON.stringify(`http://localhost:${PORT}`),
+        'import.meta.env.VITE_IAM_PREFIX': JSON.stringify('/remote-iam'),
+      }
+    : {},
   plugins: [
     react(),
     VitePWA({
@@ -26,4 +51,4 @@ export default defineConfig({
       },
     }),
   ],
-})
+}))

@@ -19,6 +19,9 @@ Topics utilisés (même convention que le backend du prof) :
     alerts/<parking>/<type>          alertes : parking_full, wrong_parking
 """
 import argparse
+import base64
+import hashlib
+import hmac
 import json
 import os
 import random
@@ -103,6 +106,28 @@ class Simulator:
                      {"event": "vehicle_exited", "parking": self.parking,
                       "plate": plate, "ts": now()})
 
+    # ---------- la barrière : reçoit les commandes signées du backend ----------
+
+    def on_command(self, payload: bytes) -> None:
+        """things/<barrière>/cmd : vérifie signature et expiration (comme le fera le vrai matériel), répond, puis lève la barrière."""
+        try:
+            cmd = json.loads(payload)
+            data = "|".join([cmd["cmdId"], cmd["command"], cmd["parking"], cmd["issuedAt"], cmd["expiresAt"]])
+        except (ValueError, KeyError):
+            print("!! commande illisible ignorée")
+            return
+        key = os.environ.get("COMMAND_SIGNING_KEY", "dev-only-change-me").encode()
+        expected = base64.urlsafe_b64encode(hmac.new(key, data.encode(), hashlib.sha256).digest()).rstrip(b"=").decode()
+        expired = datetime.fromisoformat(cmd["expiresAt"].replace("Z", "+00:00")) < datetime.now(timezone.utc)
+        if not hmac.compare_digest(expected, cmd.get("sig", "")) or expired:
+            reason = "commande expirée" if expired else "signature invalide"
+            self.publish("things/barriere/ack", {"cmdId": cmd["cmdId"], "result": "rejected", "reason": reason, "ts": now()})
+            return
+        self.publish("things/barriere/ack", {"cmdId": cmd["cmdId"], "result": "executed", "ts": now()})
+        self.publish("things/barriere/datum", {"event": "barrier_state", "parking": cmd["parking"], "state": "open", "ts": now()})
+        time.sleep(3)  # le temps que la voiture passe
+        self.publish("things/barriere/datum", {"event": "barrier_state", "parking": cmd["parking"], "state": "closed", "ts": now()})
+
     def wrong_parking(self) -> None:
         slot = random.choice(list(self.occupied))
         self.publish(f"alerts/{self.parking}/wrong_parking",
@@ -171,6 +196,10 @@ def main() -> None:
 
     client = connect(args)
     sim = Simulator(client, args.parking, args.slots)
+    # La barrière simulée écoute ses commandes ; on répond dans un autre fil pour ne pas bloquer la boucle MQTT.
+    client.message_callback_add(
+        "things/+/cmd", lambda _c, _u, msg: threading.Thread(target=sim.on_command, args=(msg.payload,), daemon=True).start())
+    client.subscribe("things/+/cmd", qos=1)
     sim.heartbeat()
     sim.publish("things/passerelle/status", {"state": "online", "ts": now()})
     print("Simulation en cours (Ctrl+C pour arrêter)...")

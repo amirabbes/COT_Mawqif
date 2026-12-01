@@ -32,7 +32,13 @@ Ce document est un livrable obligatoire devant être complété et mis à jour �
 | Documentation et cadrage du projet | GitHub Copilot / IA assistante | Aide à la structuration du README, clarifie les composants du système, reformulation des objectifs du projet et préparation des livrables. |
 | Analyse de la structure du dépôt et de l'architecture | GitHub Copilot / IA assistante | Aide à l'organisation du dépôt, identification des modules backend/frontend/infrastructure, et aide à la documentation technique. |
 | Débogage et validation des scripts / config | GitHub Copilot / IA assistante | Assistance sur les erreurs de configuration, scripts Docker, scripts de test, aide à la correction de petits bugs. |
-|
+| Diagnostic TLS / HSTS / DNS CAA | Claude (Claude Code) | Analyse des résultats SSL Labs des domaines `www` et `admin` : vérification de l'en-tête HSTS envoyé par Caddy, explication de l'absence de CAA (non supporté par DuckDNS). |
+| Refonte de l'interface des deux PWA (automobiliste et exploitant) | Claude (Claude Code) | Génération du système de styles (`index.css`), des icônes, de la mise en forme des dates et de la refonte des écrans (tableau de bord, alertes, objets, réservations, journal, connexion, comptes). |
+| Plan du parking en temps réel (`ParkingLot.tsx`) | Claude (Claude Code) | Plan vu du dessus : places, voitures animées, places réservées, barrière animée selon son état ; affichage des plaques côté exploitant uniquement. |
+| Notifications, fil d'activité et courbe d'occupation | Claude (Claude Code) | `toast.ts` / `Toasts.tsx` (notifications), `LiveFeed.tsx` (traduction des messages WebSocket en phrases), `OccupancyChart.tsx` (courbe SVG du taux d'occupation), `useSlots.ts`, bandeau hors ligne et lien d'itinéraire. |
+| Simulateur : réponse aux commandes de barrière | Claude (Claude Code) | Ajout dans `simulator.py` de la vérification de la signature HMAC-SHA256 et de l'expiration des commandes, puis envoi de l'accusé (`ack`) et des états ouverte/fermée de la barrière. |
+| Installation et exécution locale avec Docker | Claude (Claude Code) | Mise en place de Docker Desktop, génération des secrets `.env` et des certificats locaux, démarrage de la pile en mode virtual hosts (`*.mawqif.local`) et tests de bout en bout. |
+| Explications du déploiement et préparation de la démo | Claude (Claude Code) | Explication de la chaîne Terraform → provision → Docker/WildFly/Caddy, du pipeline CI/CD et de SSM ; schéma du déploiement ; scénario de démonstration. |
 
 
 
@@ -61,9 +67,9 @@ Ce document est un livrable obligatoire devant être complété et mis à jour �
 | **Passerelle IoT / Node-RED / Edge** | 15 % | 85 % | 0 % |
 | **Backend / API REST / Middleware** | 15 % | 85 % | 0 % |
 | **Sécurité (IAM / Keycloak / mTLS)** | 15 % | 85 % | 0 % |
-| **Frontend / PWA** | 15 % | 85 % | 0 % |
+| **Frontend / PWA** | 10 % | 90 % | 0 % |
 | **Scripts d'Infra / Déploiement** | 15 % | 85 % | 0 % |
-| **Simulateur / Données / Scénarios** | 15 % | 85 % | 0 % |
+| **Simulateur / Données / Scénarios** | 10 % | 90 % | 0 % |
 
 
 ---
@@ -73,7 +79,7 @@ Ce document est un livrable obligatoire devant être complété et mis à jour �
 En validant ce fichier sur notre dépôt GitHub, nous certifions sur l'honneur que les déclarations ci-dessus sont exactes, sincères et reflètent fidèlement notre processus de développement. Nous sommes conscients que la falsification de ce document ou la non-maîtrise technique du code déclaré comme "écrit par l'équipe" lors des soutenances entraînera une pénalité immédiate et sévère sur la note globale.
 
 *   [x] **Lu et approuvé par l'ensemble des membres de l'équipe.**
-*   **Date de dernière mise à jour :** 16 / 11 / 2026
+*   **Date de dernière mise à jour :** 30 / 11 / 2026
 
 ---
 
