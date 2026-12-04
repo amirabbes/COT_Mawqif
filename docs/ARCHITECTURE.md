@@ -76,7 +76,7 @@ flowchart LR
 Même découpage Maven que `cot.zip` du prof : un module commun `core` et deux WAR, `iam` (identités) et `api` (métier).
 
 ```
-backend/
+middleware/
   pom.xml                      parent (modules : core, iam, api)
   core/                        du prof : NosqlEntity, UUIDv7, ETagSupport, managers abstraits
                                + security/ : JwtService, Role, Scopes, PasswordHasher, @Secured, AuthFilter, TokenVerifier
@@ -145,7 +145,7 @@ Tous héritent de `NosqlEntity` (`_id` texte + `version` pour l'ETag). Les ident
 
 ## 6. Déploiement local
 
-`docker compose up -d` démarre MongoDB (27017), Mosquitto (1882 TLS / 1883) et WildFly (8081 → application, 9990 → console) ; `--profile gateway` ajoute Node-RED (1880). Le service one-shot `api-builder` compile l'API dans un conteneur Maven (sur une copie des sources) et dépose `api-1.0.war` dans `backend/deployments/` ; WildFly attend qu'il ait réussi, puis déploie le WAR.
+`docker compose up -d` démarre MongoDB (27017), Mosquitto (1882 TLS / 1883) et WildFly (8081 → application, 9990 → console) ; `--profile gateway` ajoute Node-RED (1880). Le service one-shot `api-builder` compile l'API dans un conteneur Maven (sur une copie des sources de `middleware/`) et dépose `api-1.0.war` dans `middleware/deployments/` ; WildFly attend qu'il ait réussi, puis déploie le WAR.
 
 Le backend utilise le pilote MongoDB synchrone déjà empaqueté dans le WAR, avec l'URI `JNOSQL_MONGODB_URL` et la base `cot_db`.
 

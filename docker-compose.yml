@@ -24,7 +24,7 @@ services:
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD}
     ports:
-      - "27017:27017"
+      - "27018:27017"
     volumes:
       - mongo_data:/data/db
     healthcheck:
@@ -60,7 +60,7 @@ services:
       - mosquitto_data:/mosquitto/data
 
   # ---------- Compilation du backend (une seule fois à chaque "docker compose up") ----------
-  # Remplace les deux commandes manuelles : mvn clean package, puis copie de api-1.0.war et iam-1.0.war dans backend/deployments.
+  # Remplace les deux commandes manuelles : mvn clean package, puis copie de api-1.0.war et iam-1.0.war dans middleware/deployments.
   # Le cache Maven est gardé dans un volume : seul le premier lancement est long (téléchargements).
   api-builder:
     image: maven:3.9-eclipse-temurin-25
@@ -73,8 +73,8 @@ services:
       - -c
       - cp -r /src/. /build/ && rm -rf /build/core/target /build/iam/target /build/api/target && mvn -q -B clean package && mkdir -p /deployments && rm -f /deployments/api.war /deployments/api.war.* && cp api/target/api-1.0.war iam/target/iam-1.0.war /deployments/ && chmod 777 /deployments && chmod 666 /deployments/*.war
     volumes:
-      - ./backend:/src:ro
-      - ./backend/deployments:/deployments
+      - ./middleware:/src:ro
+      - ./middleware/deployments:/deployments
       - maven_cache:/root/.m2
 
   # ---------- Backend : serveur d'applications Jakarta EE 11 ----------
@@ -108,7 +108,7 @@ services:
       - "9990:9990"   # console d'administration
     volumes:
       # api-1.0.war et iam-1.0.war y sont déposés par le service api-builder : il est déployé automatiquement
-      - ./backend/deployments:/opt/jboss/wildfly/standalone/deployments
+      - ./middleware/deployments:/opt/jboss/wildfly/standalone/deployments
       - ./infra/certs/truststore.jks:/opt/certs/truststore.jks:ro
     depends_on:
       mongodb:

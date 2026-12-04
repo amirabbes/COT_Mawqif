@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Provisionnement idempotent du serveur. Lancé au premier démarrage (par bootstrap.sh) puis à chaque mise à jour
-# (par update.sh). Lit la configuration dans SSM Parameter Store, écrit .env, met DuckDNS à jour, génère les
+# (par update.sh). Lit la configuration dans SSM Parameter Store, écrit .env, met ClouDNS à jour, génère les
 # certificats de test du broker MQTT, puis démarre toute la pile Docker Compose.
 set -Eeuo pipefail
 
@@ -26,7 +26,7 @@ main() {
              --query 'Parameters[].[Name,Value]' --output text)
   local key
   for key in domain acme_email public_ip mongo_password mqtt_password truststore_password jwt_secret \
-             command_signing_key seed_admin_password seed_operator_password seed_driver_password duckdns_token; do
+             command_signing_key seed_admin_password seed_operator_password seed_driver_password cloudns_dynamic_url; do
     [ -n "${p[$key]:-}" ] || { echo "Parametre SSM manquant : $PREFIX/$key"; exit 1; }
   done
   local domain="${p[domain]}"
@@ -55,24 +55,24 @@ HOSTS_IAM_URL=https://iam.${domain}
 ENV
   )
 
-  # --- DuckDNS : mise à jour immédiate puis toutes les 5 minutes (minuteur systemd) ---
-  status "Mise a jour de DuckDNS"
-  bash "$app/deploy/aws/scripts/duckdns-update.sh"
+  # --- ClouDNS : mise à jour immédiate puis toutes les 5 minutes (minuteur systemd) ---
+  status "Mise a jour de ClouDNS"
+  bash "$app/deploy/aws/scripts/cloudns-update.sh"
   install_units
 
-  # Let's Encrypt échoue (et limite les nouvelles tentatives) si le nom ne pointe pas encore ici : on attend.
+  # Let's Encrypt échoue (et limite les nouvelles tentatives) si le domaine racine ou un sous-domaine ne pointe pas encore ici.
   status "Attente de la propagation DNS de $domain"
-  local ok=0 host ip
+  local ok=0 prefix ip
   for _ in $(seq 1 60); do
     ok=1
-    for host in www admin api iam; do
-      ip="$(getent hosts "$host.$domain" | awk '{print $1; exit}' || true)"
+    for prefix in "" www. admin. api. iam.; do
+      ip="$(getent ahostsv4 "${prefix}${domain}" 2>/dev/null | awk '{print $1; exit}' || true)"
       [ "$ip" = "${p[public_ip]}" ] || ok=0
     done
     [ "$ok" = 1 ] && break
     sleep 10
   done
-  [ "$ok" = 1 ] || echo "ATTENTION : $domain ne pointe pas encore vers ${p[public_ip]} ; Caddy reessaiera tout seul."
+  [ "$ok" = 1 ] || echo "ATTENTION : $domain (ou un de ses sous-domaines www/admin/api/iam) ne pointe pas encore vers ${p[public_ip]} ; Caddy reessaiera tout seul."
 
   # --- Certificats de test du broker MQTT (CA + certificat + truststore) : générés une seule fois ---
   if [ ! -f "$app/infra/certs/truststore.jks" ]; then
@@ -94,7 +94,7 @@ ENV
 
   # --- Vérification de bout en bout : HTTPS valide sur les quatre sites ---
   status "Attente des sites en HTTPS (certificats Let's Encrypt)"
-  local code all_ok=0
+  local code all_ok=0 host
   for _ in $(seq 1 90); do
     all_ok=1
     for host in www admin api iam; do
@@ -118,21 +118,25 @@ ENV
   fi
 }
 
-# Minuteur DuckDNS et redémarrage de WildFly après un reboot de la machine.
+# Minuteur ClouDNS et redémarrage de WildFly après un reboot de la machine.
 install_units() {
-  cat > /etc/systemd/system/mawqif-duckdns.service <<'UNIT'
+  # Nettoyage des anciennes unités DuckDNS si migration depuis une instance existante
+  systemctl disable --now mawqif-duckdns.timer 2>/dev/null || true
+  rm -f /etc/systemd/system/mawqif-duckdns.service /etc/systemd/system/mawqif-duckdns.timer
+
+  cat > /etc/systemd/system/mawqif-cloudns.service <<'UNIT'
 [Unit]
-Description=Mawqif : met a jour DuckDNS
+Description=Mawqif : met a jour ClouDNS
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/bash /opt/mawqif/deploy/aws/scripts/duckdns-update.sh
+ExecStart=/usr/bin/bash /opt/mawqif/deploy/aws/scripts/cloudns-update.sh
 UNIT
-  cat > /etc/systemd/system/mawqif-duckdns.timer <<'UNIT'
+  cat > /etc/systemd/system/mawqif-cloudns.timer <<'UNIT'
 [Unit]
-Description=Mawqif : DuckDNS toutes les 5 minutes
+Description=Mawqif : ClouDNS toutes les 5 minutes
 
 [Timer]
 OnBootSec=1min
@@ -155,7 +159,7 @@ ExecStart=/usr/bin/bash /opt/mawqif/deploy/aws/scripts/boot.sh
 WantedBy=multi-user.target
 UNIT
   systemctl daemon-reload
-  systemctl enable --now mawqif-duckdns.timer
+  systemctl enable --now mawqif-cloudns.timer
   systemctl enable mawqif-boot.service
 }
 

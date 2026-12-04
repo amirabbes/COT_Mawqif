@@ -104,8 +104,8 @@ bash infra/setup-dev.sh         # certificats de test du broker MQTT (Git Bash ;
 
 #### 2. Démarrer le serveur
 
-Le backend est composé de **deux services WildFly** (deux WAR) : l'API (`api-1.0.war`) et l'IAM (`iam-1.0.war`, connexion et comptes).
-Le service `api-builder` du Compose les compile dans un conteneur Maven et les dépose dans `backend/deployments` ; WildFly les déploie tout seul.
+Le backend est composé de **deux services WildFly** (deux WAR) : l'API (`api-1.0.war`) et l'IAM (`iam-1.0.war`, connexion et comptes), compilés depuis `middleware/`.
+Le service `api-builder` du Compose les compile dans un conteneur Maven et les dépose dans `middleware/deployments` ; WildFly les déploie tout seul.
 Il y a deux façons de lancer le projet (un seul à la fois) :
 
 **Mode A — développement** (frontends lancés par Vite, tout accessible par l'adresse IP du serveur) :

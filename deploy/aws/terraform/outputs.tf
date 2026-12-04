@@ -9,7 +9,7 @@ output "urls" {
 }
 
 output "elastic_ip" {
-  description = "Adresse IP publique fixe du serveur (DuckDNS la reçoit automatiquement)."
+  description = "Adresse IP publique fixe du serveur (ClouDNS la reçoit automatiquement via Dynamic DNS)."
   value       = aws_eip.this.public_ip
 }
 

@@ -25,15 +25,15 @@ jobs:
           java-version: '25'
           cache: maven
       - name: Compiler et empaqueter (core, iam, api)
-        run: mvn -B -ntp -f backend/pom.xml clean package
+        run: mvn -B -ntp -f middleware/pom.xml clean package
       - name: "Vérifier que les deux WAR sont produits (api-1.0.war et iam-1.0.war, noms attendus par add-api.cli)"
-        run: test -f backend/api/target/api-1.0.war && test -f backend/iam/target/iam-1.0.war
+        run: test -f middleware/api/target/api-1.0.war && test -f middleware/iam/target/iam-1.0.war
       - uses: actions/upload-artifact@v4
         with:
           name: wars
           path: |
-            backend/api/target/api-1.0.war
-            backend/iam/target/iam-1.0.war
+            middleware/api/target/api-1.0.war
+            middleware/iam/target/iam-1.0.war
           if-no-files-found: error
           retention-days: 7
 

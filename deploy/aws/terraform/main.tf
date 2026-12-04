@@ -10,7 +10,7 @@ data "aws_ssm_parameter" "al2023" {
 }
 
 locals {
-  domain = "${var.duckdns_subdomain}.duckdns.org"
+  domain = var.domain
   prefix = "/${var.project}"
 
   compose_url = var.compose_version == "latest" ? (
@@ -40,7 +40,7 @@ locals {
       seed_admin_password    = random_password.seed["admin"].result
       seed_operator_password = random_password.seed["operator"].result
       seed_driver_password   = random_password.seed["driver"].result
-      duckdns_token          = var.duckdns_token
+      cloudns_dynamic_url    = var.cloudns_dynamic_url
     },
     local.git_token_set ? { git_token = var.git_token } : {}
   )
@@ -190,7 +190,7 @@ resource "aws_vpc_security_group_ingress_rule" "mqtt" {
 
 resource "aws_vpc_security_group_egress_rule" "all" {
   security_group_id = aws_security_group.web.id
-  description       = "Sortie libre (Docker Hub, GitHub, Lets Encrypt, DuckDNS, AWS)"
+  description       = "Sortie libre (Docker Hub, GitHub, Lets Encrypt, ClouDNS, AWS)"
   ip_protocol       = "-1"
   cidr_ipv4         = "0.0.0.0/0"
 }

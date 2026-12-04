@@ -1,9 +1,11 @@
 # Copier ce fichier en « terraform.tfvars » (ignoré par Git) puis remplir les trois lignes obligatoires.
-# Le jeton peut aussi être donné par une variable d'environnement : $env:TF_VAR_duckdns_token = "..."
+# L'URL Dynamic DNS peut aussi être fournie par variable d'environnement :
+#   PowerShell : $env:TF_VAR_cloudns_dynamic_url = "https://ipv4.cloudns.net/api/dynamicURL/?q=MTYwNTkzMzY6OTU2NzIwMzMwOjdhNWFjNmNhZGE1MDYxOTNkNGQ5OThjNWJmN2E1NTRjZDY2OGY3MGNhZGU4YWY4ODhlNGI5YTIyMGYyYjMxMDg"
+#   Bash       : export TF_VAR_cloudns_dynamic_url="https://ipv4.cloudns.net/api/dynamicURL/?q=MTYwNTkzMzY6OTU2NzIwMzMwOjdhNWFjNmNhZGE1MDYxOTNkNGQ5OThjNWJmN2E1NTRjZDY2OGY3MGNhZGU4YWY4ODhlNGI5YTIyMGYyYjMxMDg"
 
-duckdns_subdomain = "mawqif"              # donne mawqif.duckdns.org (à créer d'abord sur https://www.duckdns.org)
-duckdns_token     = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-acme_email        = "vous@example.com"    # alertes Let's Encrypt
+domain              = "mawqif.abrdns.com"
+cloudns_dynamic_url = "https://ipv4.cloudns.net/api/dynamicURL/?q=VOTRE_CHAINE_SECRETE"
+acme_email          = "vous@example.com"    # alertes Let's Encrypt
 
 # --- Facultatif ---
 # region             = "eu-west-3"

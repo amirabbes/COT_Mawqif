@@ -70,9 +70,9 @@ services:
 
   wildfly:
     environment:
-      # Place l'application sur l'hôte virtuel « api-host » (voir backend/api/src/main/webapp/WEB-INF/jboss-web.xml).
+      # Place l'application sur l'hôte virtuel « api-host » (voir middleware/api/src/main/webapp/WEB-INF/jboss-web.xml).
       API_VIRTUAL_HOST: api-host
-      # Idem pour le service d'identité (voir backend/iam/src/main/webapp/WEB-INF/jboss-web.xml).
+      # Idem pour le service d'identité (voir middleware/iam/src/main/webapp/WEB-INF/jboss-web.xml).
       IAM_VIRTUAL_HOST: iam-host
       # Sans HTTPS (développement), les en-têtes CORS de WildFly ne s'appliquent pas : notre filtre reste actif
       # avec les origines exactes. En HTTPS (prod) : CORS_ENABLED=false pour ne pas doubler les en-têtes.

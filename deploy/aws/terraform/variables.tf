@@ -15,20 +15,26 @@ variable "project" {
   }
 }
 
-variable "duckdns_subdomain" {
+variable "domain" {
   type        = string
-  description = "Nom DuckDNS SANS « .duckdns.org » (ex. mawqif pour mawqif.duckdns.org). À créer d'abord sur https://www.duckdns.org."
+  default     = "mawqif.abrdns.com"
+  description = "Nom de domaine complet configuré sur ClouDNS (ex. mawqif.abrdns.com), avec CNAME www/admin/api/iam et enregistrement CAA."
 
   validation {
-    condition     = can(regex("^[a-z0-9-]{1,50}$", var.duckdns_subdomain))
-    error_message = "duckdns_subdomain : lettres minuscules, chiffres et tirets seulement, sans « .duckdns.org »."
+    condition     = can(regex("^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$", var.domain))
+    error_message = "domain doit être un nom de domaine complet valide en minuscules (ex. mawqif.abrdns.com)."
   }
 }
 
-variable "duckdns_token" {
+variable "cloudns_dynamic_url" {
   type        = string
   sensitive   = true
-  description = "Jeton de votre compte DuckDNS (affiché en haut de https://www.duckdns.org)."
+  description = "URL Dynamic DNS de l'enregistrement A racine sur ClouDNS (ex. https://ipv4.cloudns.net/api/dynamicURL/?q=...)."
+
+  validation {
+    condition     = can(regex("^https://ipv4\\.cloudns\\.net/api/dynamicURL/\\?q=.+$", var.cloudns_dynamic_url))
+    error_message = "cloudns_dynamic_url doit être l'URL générée par ClouDNS (https://ipv4.cloudns.net/api/dynamicURL/?q=...)."
+  }
 }
 
 variable "acme_email" {

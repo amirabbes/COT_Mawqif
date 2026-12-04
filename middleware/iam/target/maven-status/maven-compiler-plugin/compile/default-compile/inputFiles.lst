@@ -1,0 +1,17 @@
+C:\COT_MAWQIF\COT_Mawqif\backend\iam\src\main\java\tn\supcom\cot\iam\boundaries\AuthResource.java
+C:\COT_MAWQIF\COT_Mawqif\backend\iam\src\main\java\tn\supcom\cot\iam\boundaries\CorsFilter.java
+C:\COT_MAWQIF\COT_Mawqif\backend\iam\src\main\java\tn\supcom\cot\iam\boundaries\HealthResource.java
+C:\COT_MAWQIF\COT_Mawqif\backend\iam\src\main\java\tn\supcom\cot\iam\boundaries\IamApplication.java
+C:\COT_MAWQIF\COT_Mawqif\backend\iam\src\main\java\tn\supcom\cot\iam\boundaries\IamDtos.java
+C:\COT_MAWQIF\COT_Mawqif\backend\iam\src\main\java\tn\supcom\cot\iam\boundaries\IamExceptionMapper.java
+C:\COT_MAWQIF\COT_Mawqif\backend\iam\src\main\java\tn\supcom\cot\iam\boundaries\IdentityResource.java
+C:\COT_MAWQIF\COT_Mawqif\backend\iam\src\main\java\tn\supcom\cot\iam\controllers\managers\IamManager.java
+C:\COT_MAWQIF\COT_Mawqif\backend\iam\src\main\java\tn\supcom\cot\iam\controllers\managers\IamSeed.java
+C:\COT_MAWQIF\COT_Mawqif\backend\iam\src\main\java\tn\supcom\cot\iam\controllers\repositories\AbstractMongoRepository.java
+C:\COT_MAWQIF\COT_Mawqif\backend\iam\src\main\java\tn\supcom\cot\iam\controllers\repositories\GrantRepository.java
+C:\COT_MAWQIF\COT_Mawqif\backend\iam\src\main\java\tn\supcom\cot\iam\controllers\repositories\IdentityRepository.java
+C:\COT_MAWQIF\COT_Mawqif\backend\iam\src\main\java\tn\supcom\cot\iam\controllers\repositories\MongoClientProducer.java
+C:\COT_MAWQIF\COT_Mawqif\backend\iam\src\main\java\tn\supcom\cot\iam\controllers\repositories\TenantRepository.java
+C:\COT_MAWQIF\COT_Mawqif\backend\iam\src\main\java\tn\supcom\cot\iam\entities\Grant.java
+C:\COT_MAWQIF\COT_Mawqif\backend\iam\src\main\java\tn\supcom\cot\iam\entities\Identity.java
+C:\COT_MAWQIF\COT_Mawqif\backend\iam\src\main\java\tn\supcom\cot\iam\entities\Tenant.java

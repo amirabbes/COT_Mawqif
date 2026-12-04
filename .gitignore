@@ -8,9 +8,9 @@ infra/certs/
 infra/mosquitto/passwd
 
 # Fichiers compilés
-backend/deployments/*.war
-backend/deployments/*.deployed
-backend/deployments/*.failed
+middleware/deployments/*.war
+middleware/deployments/*.deployed
+middleware/deployments/*.failed
 
 # Frontend (PWA)
 node_modules/
