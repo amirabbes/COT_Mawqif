@@ -4,7 +4,7 @@
 // ============================================================================
 // Utilisation :
 //   1. Connectez-vous à MongoDB dans la barre latérale (icône feuille MongoDB) :
-//      mongodb://mawqif:<MONGO_PASSWORD>@localhost:27017/cot_db?authSource=admin
+//      mongodb://mawqif:<MONGO_PASSWORD>@localhost:27018/cot_db?authSource=admin
 //   2. Ouvrez ce fichier et cliquez sur le bouton ▶ "Run" en haut à droite.
 //   3. Le panneau de résultat affiche l'état complet de toutes les collections.
 
