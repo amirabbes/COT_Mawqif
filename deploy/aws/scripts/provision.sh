@@ -57,16 +57,24 @@ ENV
 
   # --- ClouDNS : mise à jour immédiate puis toutes les 5 minutes (minuteur systemd) ---
   status "Mise a jour de ClouDNS"
-  bash "$app/deploy/aws/scripts/cloudns-update.sh"
+  if ! bash "$app/deploy/aws/scripts/cloudns-update.sh"; then
+    # L'IP du serveur est fixe (Elastic IP) : si l'enregistrement pointe déjà ici, une URL Dynamic DNS refusée ne doit pas bloquer le déploiement.
+    if [ "$(getent ahostsv4 "$domain" 2>/dev/null | awk '{print $1; exit}')" = "${p[public_ip]}" ]; then
+      echo "ATTENTION : mise a jour ClouDNS refusee (verifier cloudns_dynamic_url), mais $domain pointe deja vers ${p[public_ip]} : on continue."
+    else
+      status "ECHEC : ClouDNS refuse l'URL Dynamic DNS et $domain ne pointe pas vers ${p[public_ip]}. Corriger cloudns_dynamic_url (terraform apply)."
+      exit 1
+    fi
+  fi
   install_units
 
   # Let's Encrypt échoue (et limite les nouvelles tentatives) si le domaine racine ou un sous-domaine ne pointe pas encore ici.
   status "Attente de la propagation DNS de $domain"
-  local ok=0 prefix ip
+  local ok=0 sub ip
   for _ in $(seq 1 60); do
     ok=1
-    for prefix in "" www. admin. api. iam.; do
-      ip="$(getent ahostsv4 "${prefix}${domain}" 2>/dev/null | awk '{print $1; exit}' || true)"
+    for sub in "" www. admin. api. iam.; do
+      ip="$(getent ahostsv4 "${sub}${domain}" 2>/dev/null | awk '{print $1; exit}' || true)"
       [ "$ip" = "${p[public_ip]}" ] || ok=0
     done
     [ "$ok" = 1 ] && break
@@ -87,6 +95,17 @@ ENV
   printf 'host.path=/var/opt/wildfly/www/admin\nhost.aliases=admin.%s\nhost.key=admin\nhost.domains=%s\n' "$domain" "$domain" > "$wf/admin-host-aws.properties"
   printf 'api.name=api\napi.version=1.0\napi.aliases=api.%s\napi.context=app-context\napi.domains=%s\n' "$domain" "$domain" > "$wf/api-aws.properties"
   printf 'api.name=iam\napi.version=1.0\napi.aliases=iam.%s\napi.context=app-context\napi.domains=%s\n' "$domain" "$domain" > "$wf/iam-aws.properties"
+
+  # WildFly mémorise le domaine (alias des hôtes virtuels, règles CORS) dans standalone.xml, conservé dans le volume
+  # wildfly_conf et appliqué une seule fois. Si le domaine a changé, on supprime ce volume : les scripts .cli de
+  # l'enseignant sont alors rejoués avec les nouveaux noms (les données MongoDB ne sont pas touchées).
+  if docker volume inspect mawqif_wildfly_conf >/dev/null 2>&1 &&
+    ! docker run --rm -v mawqif_wildfly_conf:/conf:ro alpine:3 grep -q "alias=\"www\.${domain}\"" /conf/standalone.xml; then
+    status "Changement de domaine : reconfiguration de WildFly"
+    echo ">>> Le domaine a change : WildFly est reconfigure pour $domain"
+    docker compose -f docker-compose.yml -f docker-compose.hosts.yml -f docker-compose.aws.yml rm -sf wildfly wildfly-config
+    docker volume rm mawqif_wildfly_conf
+  fi
 
   # --- Pile complète : compilation des WAR et des frontends, scripts .cli, WildFly, MongoDB, Mosquitto, Caddy ---
   status "Compilation et demarrage (5 a 10 minutes la premiere fois)"

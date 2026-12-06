@@ -45,7 +45,7 @@ chmod +x /usr/local/lib/docker/cli-plugins/docker-compose
 docker compose version
 
 # --- Swap de 4 Go (instance de 2 Go) : les compilations Maven et npm sont gourmandes en mémoire ---
-if ! swapon --show | grep -q '^/swapfile'; then
+if ! grep -q '^/swapfile' /proc/swaps; then
   dd if=/dev/zero of=/swapfile bs=1M count=4096 status=none
   chmod 600 /swapfile
   mkswap /swapfile
