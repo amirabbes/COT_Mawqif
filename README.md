@@ -113,6 +113,25 @@ sequenceDiagram
 - **Service IAM maison au lieu de Keycloak** : un WAR léger (`iam-1.0.war`) déployé sur le même WildFly, qui émet des JWT
   vérifiés par l'API. Il consomme beaucoup moins de mémoire que Keycloak sur un petit serveur.
 - **Caddy au lieu de Nginx** : Caddy obtient et renouvelle seul les certificats Let's Encrypt, sans script supplémentaire.
+- **Modèle de langage local par défaut au lieu d'un « fournisseur LLM, API externe »** (diagramme de déploiement,
+  figure 4.1). L'agent IA utilise par défaut `llama3.2:3b` servi par Ollama sur la machine, et Claude (API
+  Anthropic) reste disponible en changeant une seule variable (`ASSISTANT_PROVIDER=anthropic` et une clé d'API
+  dans `.env`). Raisons :
+  - **coût** : le cahier des charges demande des réponses « peu coûteuses » ; une API externe est facturée à
+    l'usage, alors que le modèle local est gratuit, sans limite de développement, de tests ni de démonstrations ;
+  - **confidentialité** : les questions, les plaques et les incidents ne quittent pas la machine ;
+  - **fiabilité indépendante du modèle** : les prix, les causes de refus, les chiffres des rapports et les
+    actions à suivre sont calculés par le code ; le modèle ne fait que rédiger, et tout texte contenant un
+    chiffre absent des faits est remplacé (score suivi dans Langfuse). Un petit modèle suffit donc
+    (évaluation : 41/41) ; un modèle plus grand ou Claude rédige seulement mieux ;
+  - **disponibilité** : sans modèle (serveur sans GPU, Ollama arrêté), l'assistant répond quand même avec les
+    passages du règlement et les textes calculés.
+
+  L'architecture reste celle du cahier des charges : le service IA appelle un fournisseur de LLM par une
+  interface unique (`make_llm` dans `assistant/mawqif_assistant/graph.py`) ; passer à une API externe est un
+  réglage, pas un changement de code.
+- **Langfuse auto-hébergé** : même outil que prévu, lancé avec le projet (`--profile llmops`) plutôt que sur
+  l'offre en ligne, pour la même raison de coût et de confidentialité. Langfuse Cloud reste possible (clés dans `.env`).
 
 ---
 
@@ -137,12 +156,12 @@ dans AWS SSM Parameter Store. Le reste est indiqué dans le tableau d'avancement
 
 | Partie | Choix |
 |---|---|
-| Passerelle | prévu : Raspberry Pi OS, CoAP, Node-RED ; aujourd'hui : simulateur Python |
+| Passerelle | Node-RED (règles en périphérie) ; prévu : Raspberry Pi OS, CoAP ; capteurs et caméras simulés en Python |
 | Messagerie | MQTT (Mosquitto, TLS 1.3) |
 | Middleware | Jakarta EE 11, WildFly : deux WAR, `api-1.0.war` (API REST + WebSocket) et `iam-1.0.war` (identités, JWT) |
 | Base de données | MongoDB |
 | Sécurité | service IAM (OAuth 2.0, JWT), Caddy (HTTPS TLS 1.3) |
-| LLMOps | prévu : RAG, LangGraph, Langfuse |
+| IA et LLMOps | RAG (BM25), LangGraph, Ollama (`llama3.2:3b`, local) ou Claude, Langfuse auto-hébergé |
 | Frontend | 2 PWA (React, Vite) |
 | Cloud et CI/CD | AWS EC2 (Terraform), GitHub Actions |
 
