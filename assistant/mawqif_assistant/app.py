@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 from . import tracing
 from .auth import Caller, verify
 from .config import settings
-from .graph import build_graph, claude_llm
+from .graph import build_graph, make_llm
 from .knowledge import Index, load_chunks
 from .live import fetch_parkings
 
@@ -46,12 +46,14 @@ class AskResponse(BaseModel):
     answer: str
     sources: list[Source]
     usedLiveData: bool
+    # "generated" : rédigée par le modèle ; "extract" : passages du règlement (sans modèle ou modèle indisponible).
+    mode: str
 
 
 def graph():
     global _graph
     if _graph is None:  # créé au premier appel : le service démarre même sans clé d'API
-        _graph = build_graph(settings, index, claude_llm(settings), lambda: fetch_parkings(settings.api_url))
+        _graph = build_graph(settings, index, make_llm(settings), lambda: fetch_parkings(settings.api_url))
     return _graph
 
 
@@ -92,7 +94,8 @@ def clean_history(turns: list[Turn]) -> list[dict[str, str]]:
 
 @app.get("/v1/health")
 def health():
-    return {"status": "UP", "sections": len(index.chunks), "tracing": tracing.ENABLED}
+    return {"status": "UP", "provider": settings.provider, "model": settings.model or None,
+            "sections": len(index.chunks), "tracing": tracing.ENABLED}
 
 
 @app.post("/v1/ask", response_model=AskResponse)
@@ -112,4 +115,5 @@ def ask(body: AskRequest, authorization: str | None = Header(default=None)):
     chunks = [] if state.get("refused") else state.get("chunks", [])
     return AskResponse(answer=state["answer"],
                        sources=[Source(n=i, title=c.title) for i, c in enumerate(chunks, 1)],
-                       usedLiveData=bool(state.get("live")))
+                       usedLiveData=bool(state.get("live")),
+                       mode=state.get("mode", "generated"))

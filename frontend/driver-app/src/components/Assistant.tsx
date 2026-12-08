@@ -9,6 +9,7 @@ interface Message {
   content: string
   sources?: AskResponse['sources']
   live?: boolean
+  extract?: boolean
 }
 
 const SUGGESTIONS = [
@@ -48,7 +49,7 @@ export function Assistant({ loggedIn }: { loggedIn: boolean }) {
     setError(null)
     try {
       const r = await api.ask(q, history)
-      setMessages((m) => [...m, { role: 'assistant', content: r.answer, sources: r.sources, live: r.usedLiveData }])
+      setMessages((m) => [...m, { role: 'assistant', content: r.answer, sources: r.sources, live: r.usedLiveData, extract: r.mode === 'extract' }])
     } catch (err) {
       setError(errorText(err))
       // La question reste dans le champ pour pouvoir la renvoyer.
@@ -93,10 +94,11 @@ export function Assistant({ loggedIn }: { loggedIn: boolean }) {
               {messages.map((m, i) => (
                 <div key={i} className={`chat-msg ${m.role}`}>
                   <div className="chat-bubble">{m.content}</div>
-                  {m.role === 'assistant' && ((m.sources?.length ?? 0) > 0 || m.live) && (
+                  {m.role === 'assistant' && ((m.sources?.length ?? 0) > 0 || m.live || m.extract) && (
                     <div className="chat-sources">
                       {m.sources?.map((s) => <span key={s.n}>[{s.n}] {s.title}</span>)}
                       {m.live && <span><Icon name="activity" size={12} /> places en direct</span>}
+                      {m.extract && <span title="Passages du règlement renvoyés tels quels, sans modèle d'IA"><Icon name="info" size={12} /> extrait du règlement</span>}
                     </div>
                   )}
                 </div>

@@ -6,10 +6,14 @@ Graphe LangGraph de l'assistant :
 
 - recherche      : extraits du règlement les plus proches de la question (BM25, voir knowledge.py) ;
 - disponibilites : places libres en direct (seulement si la question en parle) ;
-- reponse        : Claude répond à partir de ce contexte uniquement, en citant ses sources [n].
+- reponse        : le modèle (Ollama en local, ou Claude) répond à partir de ce contexte uniquement, en citant ses
+                   sources [n] ; sans modèle, ou si le modèle local ne répond pas, les passages sont renvoyés tels quels.
 Aucun nœud n'écrit : l'assistant ne peut ni ouvrir la barrière ni modifier une réservation.
 """
+import json
 import re
+import urllib.error
+import urllib.request
 from typing import Any, Callable, TypedDict
 
 import anthropic
@@ -25,7 +29,10 @@ SYSTEM = """Tu es l'assistant des parkings Mawqif. Tu réponds aux automobiliste
 Règles :
 - Appuie-toi uniquement sur les extraits du règlement et sur les disponibilités fournis dans le message.
   Si la réponse n'y est pas, dis simplement que tu ne sais pas et conseille de contacter l'exploitant du parking.
-- Cite les extraits utilisés avec leur numéro entre crochets, par exemple [1].
+- Cite les extraits utilisés avec leur numéro entre crochets, par exemple [1], sans recopier leur titre.
+- Quand la cause d'un problème n'est pas connue (barrière fermée, refus...), donne les causes possibles du règlement
+  sans affirmer laquelle s'applique.
+- Pour les places libres, donne exactement les chiffres des disponibilités ; s'ils sont inconnus, dis-le.
 - Tu ne peux effectuer aucune action : ni ouvrir la barrière, ni créer ou annuler une réservation, ni modifier
   un compte ou une liste. Si on te le demande, explique comment faire dans l'application ou auprès de l'exploitant.
 - Ne donne jamais d'information sur la plaque, les passages ou les réservations d'une autre personne.
@@ -45,9 +52,86 @@ class State(TypedDict, total=False):
     live: str | None
     answer: str
     refused: bool
+    # "generated" : rédigée par le modèle ; "extract" : passages du règlement renvoyés tels quels.
+    mode: str
 
 
 Llm = Callable[[str, list[dict[str, Any]]], tuple[str, str]]
+
+
+class LlmUnavailable(Exception):
+    """Le modèle ne répond pas (serveur arrêté, modèle absent...) : l'assistant répond sans lui."""
+
+
+def make_llm(settings: Settings) -> Llm | None:
+    """Fournisseur choisi par ASSISTANT_PROVIDER ; None = mode extractive (aucun modèle)."""
+    if settings.provider == "anthropic":
+        return claude_llm(settings)
+    if settings.provider == "ollama":
+        return ollama_llm(settings)
+    return None
+
+
+def ollama_llm(settings: Settings, post: Callable[[str, dict], dict] | None = None) -> Llm:
+    """Modèle local servi par Ollama (POST /api/chat). Gratuit, rien ne sort de la machine."""
+
+    def http_post(url: str, body: dict) -> dict:
+        request = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"),
+                                         headers={"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(request, timeout=settings.ollama_timeout) as response:
+                return json.load(response)
+        except urllib.error.HTTPError as e:   # 404 : modèle non téléchargé (ollama pull ...)
+            raise LlmUnavailable(f"Ollama : erreur {e.code} pour le modèle {settings.model}") from e
+        except (OSError, ValueError) as e:
+            raise LlmUnavailable(f"Ollama injoignable ({settings.ollama_url})") from e
+
+    send = post or http_post
+
+    @tracing.observe(name="ollama", as_type="generation")
+    def call(system: str, messages: list[dict[str, Any]]) -> tuple[str, str]:
+        data = send(f"{settings.ollama_url}/api/chat", {
+            "model": settings.model,
+            "stream": False,
+            "messages": [{"role": "system", "content": system}, *messages],
+            # Réponses courtes et stables ; contexte assez grand pour le règlement + l'historique.
+            "options": {"temperature": 0, "num_ctx": 4096, "num_predict": 400},
+        })
+        text = str(data.get("message", {}).get("content", "")).strip()
+        tracing.record_generation(
+            model=settings.model,
+            input=messages[-1]["content"],
+            output=text,
+            usage_details={"input": data.get("prompt_eval_count", 0), "output": data.get("eval_count", 0)},
+        )
+        return text, str(data.get("done_reason", ""))
+
+    return call
+
+
+def tidy(text: str, chunks: list[Chunk]) -> str:
+    """Retire les lignes « [1] Tarifs » que les petits modèles ajoutent en tête : les sources sont déjà affichées."""
+    titles = {normalize(c.title) for c in chunks}
+    kept = []
+    for line in text.splitlines():
+        match = re.fullmatch(r"\s*\[\d+\]\s*(.*?)\s*", line)
+        if match and (not match.group(1) or normalize(match.group(1).split(" > ")[-1]) in titles):
+            continue
+        kept.append(line)
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(kept)).strip()
+
+
+def extract_answer(chunks: list[Chunk], live: str | None, note: str = "") -> str:
+    """Réponse sans modèle : les disponibilités, puis les deux passages du règlement les plus proches."""
+    parts = [note] if note else []
+    if live:
+        parts.append(f"Places en direct :\n{live}")
+    for i, c in enumerate(chunks[:2], 1):
+        # Les lignes du fichier sont coupées à ~120 caractères : on les recolle, sauf devant un élément de liste.
+        parts.append(f"[{i}] {c.title} : " + re.sub(r"\n(?!- )", " ", c.text.strip()))
+    if len(parts) == (1 if note else 0):
+        parts.append("Je n'ai rien trouvé à ce sujet dans le règlement. Contactez l'exploitant du parking.")
+    return "\n\n".join(parts)
 
 
 def claude_llm(settings: Settings, client: anthropic.Anthropic | None = None) -> Llm:
@@ -80,7 +164,7 @@ def claude_llm(settings: Settings, client: anthropic.Anthropic | None = None) ->
     return call
 
 
-def build_graph(settings: Settings, index: Index, llm: Llm, fetch: Callable[[], list[dict] | None]):
+def build_graph(settings: Settings, index: Index, llm: Llm | None, fetch: Callable[[], list[dict] | None]):
     @tracing.observe(name="recherche", as_type="retriever")
     def retrieve(state: State) -> State:
         return {"chunks": [c for c, _ in index.search(state["question"], settings.top_k)]}
@@ -93,16 +177,25 @@ def build_graph(settings: Settings, index: Index, llm: Llm, fetch: Callable[[], 
         return {"live": describe(fetch())}
 
     def answer(state: State) -> State:
-        context = "\n\n".join(f"[{i}] {c.label}\n{c.text}" for i, c in enumerate(state.get("chunks", []), 1))
+        chunks, live = state.get("chunks", []), state.get("live")
+        if llm is None:
+            return {"answer": extract_answer(chunks, live), "refused": False, "mode": "extract"}
+        context = "\n\n".join(f"[{i}] {c.title}\n{c.text}" for i, c in enumerate(state.get("chunks", []), 1))
         content = f"<reglement>\n{context or 'Aucun extrait trouvé.'}\n</reglement>\n"
-        if state.get("live"):
-            content += f"<disponibilites>\n{state['live']}\n</disponibilites>\n"
+        if live:
+            # Juste avant la question, en phrases : un petit modèle (llama3.2:3b) les lit alors correctement ; placées
+            # avant le règlement (qui parle de « complet »), il répondait « complet » alors qu'il restait des places.
+            content += f"\n<disponibilites>\nDisponibilités en ce moment (chiffres exacts, à utiliser tels quels) :\n{live}\n</disponibilites>\n"
         content += f"\nQuestion : {state['question']}"
-        text, stop = llm(SYSTEM, [*state.get("history", []), {"role": "user", "content": content}])
+        try:
+            text, stop = llm(SYSTEM, [*state.get("history", []), {"role": "user", "content": content}])
+        except LlmUnavailable:
+            note = "L'assistant IA est momentanément indisponible ; voici les passages du règlement qui correspondent."
+            return {"answer": extract_answer(chunks, live, note), "refused": False, "mode": "extract"}
         if stop == "refusal" or not text:
             return {"answer": "Je ne peux pas répondre à cette question. Pour toute aide, contactez l'exploitant du parking.",
-                    "refused": True}
-        return {"answer": text, "refused": False}
+                    "refused": True, "mode": "generated"}
+        return {"answer": tidy(text, chunks) or text, "refused": False, "mode": "generated"}
 
     graph = StateGraph(State)
     graph.add_node("recherche", retrieve)

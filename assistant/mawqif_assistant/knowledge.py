@@ -24,10 +24,17 @@ def normalize(text: str) -> str:
     return "".join(c for c in text if not unicodedata.combining(c))
 
 
+def stem(word: str) -> str:
+    """Racine grossière du français : « gratuitement », « gratuites » et « gratuit » donnent « gratuit »."""
+    for suffix in ("ement", "s", "e"):
+        if word.endswith(suffix) and len(word) - len(suffix) >= 4:
+            word = word[: -len(suffix)]
+    return word
+
+
 def tokenize(text: str) -> list[str]:
     words = re.findall(r"[a-z0-9]+", normalize(text))
-    # Racine grossière : « reservations » et « reservation » comptent comme le même mot.
-    return [w[:-1] if len(w) > 4 and w.endswith("s") else w for w in words if w not in STOPWORDS and len(w) > 1]
+    return [stem(w) for w in words if w not in STOPWORDS and len(w) > 1]
 
 
 @dataclass(frozen=True)
@@ -35,24 +42,33 @@ class Chunk:
     source: str   # fichier
     title: str    # titre de la section
     text: str
+    # Mots-clés de recherche (commentaire « <!-- mots-clés : ... --> ») : indexés, jamais montrés.
+    keywords: str = ""
 
     @property
     def label(self) -> str:
         return f"{self.source} > {self.title}"
 
 
+KEYWORDS = re.compile(r"^<!--\s*mots-cl[ée]s\s*:(.*)-->\s*$", re.IGNORECASE)
+
+
 def load_chunks(directory: Path) -> list[Chunk]:
     """Une section « ## Titre » = un extrait. Le titre est répété dans le texte indexé (il porte du sens)."""
     chunks: list[Chunk] = []
     for path in sorted(directory.glob("*.md")):
-        title, lines = None, []
+        title, lines, keywords = None, [], ""
         for line in path.read_text(encoding="utf-8").splitlines() + ["## "]:
             if line.startswith("## "):
                 if title and any(l.strip() for l in lines):
-                    chunks.append(Chunk(path.name, title, "\n".join(lines).strip()))
-                title, lines = line[3:].strip(), []
+                    chunks.append(Chunk(path.name, title, "\n".join(lines).strip(), keywords))
+                title, lines, keywords = line[3:].strip(), [], ""
             elif title is not None:
-                lines.append(line)
+                match = KEYWORDS.match(line.strip())
+                if match:
+                    keywords = match.group(1).strip()
+                else:
+                    lines.append(line)
     return chunks
 
 
@@ -62,7 +78,7 @@ class Index:
     def __init__(self, chunks: list[Chunk], k1: float = 1.5, b: float = 0.75):
         self.chunks = chunks
         self.k1, self.b = k1, b
-        self.docs = [Counter(tokenize(c.title + " " + c.title + " " + c.text)) for c in chunks]
+        self.docs = [Counter(tokenize(c.title + " " + c.title + " " + c.keywords + " " + c.text)) for c in chunks]
         self.lengths = [sum(d.values()) for d in self.docs]
         self.avg = sum(self.lengths) / max(1, len(self.lengths))
         df = Counter(term for d in self.docs for term in d)

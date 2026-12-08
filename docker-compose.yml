@@ -136,17 +136,20 @@ services:
     depends_on:
       - mosquitto
 
-  # ---------- Assistant IA (RAG + LangGraph + Claude) ----------
+  # ---------- Assistant IA (RAG + LangGraph + LLM) ----------
   # Répond aux automobilistes à partir du règlement (assistant/knowledge) et des places en direct.
   # Lecture seule : il ne commande jamais la barrière. Compte connecté obligatoire (même jeton que l'API).
-  # Sans ANTHROPIC_API_KEY dans .env, le service démarre mais répond 503 aux questions.
+  # Par défaut, modèle local gratuit via Ollama installé sur la machine hôte (ollama pull llama3.2:3b).
+  # Si Ollama ne répond pas, l'assistant renvoie les passages du règlement (mode extractive).
   assistant:
     build: ./assistant
     container_name: mawqif-assistant
     restart: unless-stopped
     environment:
+      ASSISTANT_PROVIDER: ${ASSISTANT_PROVIDER:-ollama}     # ollama | anthropic | extractive
+      ASSISTANT_MODEL: ${ASSISTANT_MODEL:-}                 # vide = llama3.2:3b (ollama) ou claude-opus-5-5
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      ASSISTANT_MODEL: ${ASSISTANT_MODEL:-claude-opus-5-5}
       ASSISTANT_EFFORT: ${ASSISTANT_EFFORT:-low}
       MAWQIF_API_URL: http://wildfly:8080/api/v1
       IAM_JWT_SECRET: ${IAM_JWT_SECRET:-dev-only-change-me-iam-secret-0123456789}
@@ -157,6 +160,8 @@ services:
       LANGFUSE_HOST: ${LANGFUSE_HOST:-https://cloud.langfuse.com}
     ports:
       - "8090:8090"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # Ollama de la machine hôte (déjà présent sous Docker Desktop)
     depends_on:
       - wildfly
 

@@ -15,10 +15,23 @@ def _list(value: str) -> list[str]:
     return [v.strip() for v in value.split(",") if v.strip()]
 
 
+# Qui rédige la réponse :
+#   ollama     : modèle local gratuit (par défaut llama3.2:3b), servi par Ollama sur la machine ;
+#   anthropic  : Claude, payant (clé ANTHROPIC_API_KEY) ;
+#   extractive : aucun modèle, les passages du règlement sont renvoyés tels quels (gratuit, partout).
+# Si Ollama ne répond pas, l'assistant passe automatiquement en mode extractive.
+PROVIDERS = ("ollama", "anthropic", "extractive")
+_PROVIDER = os.environ.get("ASSISTANT_PROVIDER", "ollama").strip().lower()
+_DEFAULT_MODEL = {"ollama": "llama3.2:3b", "anthropic": "claude-opus-5-5"}.get(_PROVIDER, "")
+
+
 @dataclass(frozen=True)
 class Settings:
-    # Modèle et profondeur de réflexion (low suffit pour des questions courtes ; medium/high si besoin).
-    model: str = os.environ.get("ASSISTANT_MODEL", "claude-opus-5-5")
+    provider: str = _PROVIDER if _PROVIDER in PROVIDERS else "ollama"
+    model: str = os.environ.get("ASSISTANT_MODEL", "").strip() or _DEFAULT_MODEL
+    ollama_url: str = os.environ.get("OLLAMA_URL", "http://localhost:11434").rstrip("/")
+    ollama_timeout: float = float(os.environ.get("OLLAMA_TIMEOUT", "120"))
+    # Claude seulement : profondeur de réflexion (low suffit pour des questions courtes).
     effort: str = os.environ.get("ASSISTANT_EFFORT", "low")
     max_tokens: int = int(os.environ.get("ASSISTANT_MAX_TOKENS", "4000"))
     # Règlement indexé pour la recherche (RAG).

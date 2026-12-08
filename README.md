@@ -104,7 +104,7 @@ sequenceDiagram
 | CoAP / DTLS 1.2 | ⏳ | |
 | mTLS avec certificats X.509 | ⏳ | une autorité de certification de test existe, utilisée pour le TLS du broker |
 | Raspberry Pi, caméras, vision, lecture de plaque | ⏳ | remplacés pour l'instant par le simulateur (`simulator/`) |
-| Assistant IA (RAG, LangGraph) | ✅ | `assistant/` : règlement indexé (BM25), graphe LangGraph, Claude ; panneau « Assistant » de la PWA automobiliste ; lecture seule, compte connecté obligatoire |
+| Assistant IA (RAG, LangGraph) | ✅ | `assistant/` : règlement indexé (BM25), graphe LangGraph, modèle local gratuit (Ollama, `llama3.2:3b`) ou Claude, repli sans modèle ; panneau « Assistant » de la PWA automobiliste ; lecture seule, compte connecté obligatoire |
 | LLMOps Langfuse | 🟡 | traces de chaque question si les clés Langfuse sont définies (facultatif, désactivé par défaut) |
 
 ### Choix différents du cahier des charges
@@ -151,7 +151,7 @@ dans AWS SSM Parameter Store. Le reste est indiqué dans le tableau d'avancement
 middleware/      backend Java : core (commun), iam (comptes, JWT), api (REST, WebSocket, MQTT)
 frontend/        admin-app (PWA exploitant), driver-app (PWA automobiliste)
 simulator/       simulateur des objets IoT (Python)
-assistant/       assistant IA des automobilistes (Python : FastAPI, LangGraph, Claude)
+assistant/       assistant IA des automobilistes (Python : FastAPI, LangGraph, Ollama ou Claude)
 infra/           configuration locale : Mosquitto, scripts WildFly de l'enseignant, certificats de test
 deploy/aws/      déploiement en production : Terraform, scripts du serveur, Caddy
 tests/           tests de bout en bout (REST Client, MongoDB)
@@ -202,7 +202,8 @@ cd frontend\admin-app; npm install; npm run dev        # PWA exploitant     http
 ```
 
 API : `http://localhost:8081/api/v1` — IAM : `http://localhost:8081/iam/v1` — WebSocket : `ws://localhost:8081/api/ws/{driver|admin}`.
-Assistant IA : `http://localhost:8090/v1` (clé `ANTHROPIC_API_KEY` dans `.env`, sinon il répond 503 ; voir [`assistant/README.md`](assistant/README.md)).
+Assistant IA : `http://localhost:8090/v1`. Il utilise par défaut Ollama installé sur la machine (`ollama pull llama3.2:3b`, gratuit) ;
+sans Ollama, il renvoie les passages du règlement. Voir [`assistant/README.md`](assistant/README.md).
 MongoDB : `mongodb://<MONGO_USER>:<MONGO_PASSWORD>@localhost:27018/cot_db?authSource=admin` (port **27018** sur la machine).
 
 **Mode B — « WildFly sert tout » (consigne de l'enseignant)** : WildFly sert lui-même les deux PWA, l'API et l'IAM, chacun sur son nom de

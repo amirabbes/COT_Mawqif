@@ -29,3 +29,11 @@ def test_finds_the_right_section():
 def test_unrelated_question_finds_nothing():
     index = Index(load_chunks(KNOWLEDGE))
     assert index.search("xyzzy quantique", 3) == []
+
+
+def test_mots_cles_indexes_mais_pas_dans_le_texte():
+    chunks = load_chunks(KNOWLEDGE)
+    assert all("<!--" not in c.text for c in chunks)
+    assert top_title("Combien de temps puis-je rester gratuitement ?") == "Tarifs"
+    assert top_title("Reste-t-il des places maintenant ?") == "Disponibilités en temps réel"
+    assert top_title("Pourquoi la barrière ne s'est pas ouverte ?") == "Refus d'entrée"
