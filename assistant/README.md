@@ -133,6 +133,10 @@ configuré ou indisponible.
 
 ## Lancer
 
+> **Testé en local seulement.** Le modèle (Ollama, `llama3.2:3b`) tourne sur la machine de développement. Le serveur
+> AWS gratuit (2 Go de RAM) ne peut pas l'héberger : l'agent IA n'est pas encore déployé, en attendant une solution de
+> LLM gratuite compatible avec le déploiement (voir le README principal, « Agent IA : testé en local »).
+
 1. Installer Ollama, puis `ollama pull llama3.2:3b` (une fois). Ollama doit tourner (icône dans la barre des tâches,
    ou `ollama serve`).
 2. `docker compose up -d --build assistant` (port 8090). Le conteneur joint Ollama de la machine par

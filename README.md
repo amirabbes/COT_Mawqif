@@ -110,7 +110,7 @@ sequenceDiagram
 | CoAP / DTLS 1.2 | ⏳ | |
 | mTLS avec certificats X.509 | ⏳ | une autorité de certification de test existe, utilisée pour le TLS du broker |
 | Raspberry Pi, caméras, vision, lecture de plaque | ⏳ | remplacés pour l'instant par le simulateur (`simulator/`) |
-| Assistant IA (RAG, LangGraph) | ✅ | `assistant/` : règlement indexé (BM25), graphe LangGraph, modèle local gratuit (Ollama, `llama3.2:3b`) ou Claude, repli sans modèle ; lecture seule, compte connecté obligatoire. Répond aux questions (panneau « Assistant »), explique les incidents (bouton « Expliquer » des notifications et des alertes), rédige le rapport de l'administrateur (« Rapport IA » du panneau Indicateurs) ; chiffres et actions calculés par le code, texte du modèle contrôlé |
+| Assistant IA (RAG, LangGraph) | ✅ | `assistant/` : règlement indexé (BM25), graphe LangGraph, modèle local gratuit (Ollama, `llama3.2:3b`) ou Claude, repli sans modèle ; lecture seule, compte connecté obligatoire. Répond aux questions (panneau « Assistant »), explique les incidents (bouton « Expliquer » des notifications et des alertes), rédige le rapport de l'administrateur (« Rapport IA » du panneau Indicateurs) ; chiffres et actions calculés par le code, texte du modèle contrôlé. **Testé en local** (voir « Agent IA : testé en local » ci-dessous) |
 | LLMOps Langfuse | ✅ | Langfuse auto-hébergé (`docker compose --profile llmops up -d`) : une trace par question, explication ou rapport ; prompts versionnés (`assistant/prompts`, publiés par `scripts/publier_prompts.py`) ; scores des contrôles automatiques et de l'évaluation (`eval/evaluer.py`, 41/41) |
 
 ### Choix différents du cahier des charges
@@ -135,6 +135,16 @@ sequenceDiagram
   L'architecture reste celle du cahier des charges : le service IA appelle un fournisseur de LLM par une
   interface unique (`make_llm` dans `assistant/mawqif_assistant/graph.py`) ; passer à une API externe est un
   réglage, pas un changement de code.
+
+  **Agent IA : testé en local.** Toutes les fonctions de l'agent IA (questions, explications, rapports, Langfuse)
+  ont été développées et testées sur une machine locale, avec Ollama. Elles ne sont pas encore disponibles sur le
+  serveur AWS : l'instance gratuite (`t3.small`, 2 Go de RAM) ne peut pas faire tourner un modèle de langage, et
+  l'assistant n'y est pas encore exposé en HTTPS. Une instance assez grande ou une API payante dépasserait le budget
+  du projet. Nous cherchons une solution de LLM gratuite compatible avec le déploiement, par exemple l'offre gratuite
+  d'une API de modèles ouverts (conditions, limites d'usage et confidentialité à évaluer). Comme le fournisseur se
+  choisit par une seule variable, l'ajouter ne demandera pas de modifier le graphe ni les PWA. En attendant, une
+  fois exposé, l'assistant pourrait tourner en ligne sans modèle (`ASSISTANT_PROVIDER=extractive`) : prix, causes de
+  refus, explications et rapports calculés par le code, passages du règlement pour le reste.
 - **Langfuse auto-hébergé** : même outil que prévu, lancé avec le projet (`--profile llmops`) plutôt que sur
   l'offre en ligne, pour la même raison de coût et de confidentialité. Langfuse Cloud reste possible (clés dans `.env`).
 
@@ -345,9 +355,13 @@ Version en ligne :
 | API REST | `https://api.mawqif.abrdns.com/v1` |
 | IAM | `https://iam.mawqif.abrdns.com/v1` |
 
+L'agent IA et Langfuse ne sont pas encore déployés : ils se testent en local (voir « Agent IA : testé en local »).
+
 
 ## Prochaines étapes
 
+0. Agent IA en ligne : trouver un LLM gratuit compatible avec le déploiement, exposer l'assistant derrière Caddy
+   (HTTPS) et compiler les PWA avec son adresse.
 1. mTLS avec certificats X.509 pour les objets, la passerelle et les services (l'autorité de certification de test existe).
 2. File d'attente hors ligne sur la passerelle Node-RED (messages gardés si le cloud est injoignable).
 3. OpenID Connect sur le service IAM.
