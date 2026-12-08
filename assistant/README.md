@@ -35,6 +35,20 @@ question ─► recherche (RAG) ─► places en direct ? ─► réponse (LLM) 
 **Le règlement doit suivre le code** : toute modification d'une règle dans `AccessRules`, `AccessManager` ou
 `ReservationManager` doit être reportée dans `knowledge/reglement.md`.
 
+### Ce que le code calcule lui-même (sans le modèle)
+
+Un modèle de 3 milliards de paramètres se trompe dans les calculs, même quand on lui donne le résultat. Le graphe
+répond donc directement (`mode: "computed"`) quand la réponse est connue exactement :
+
+- **prix** (`tarif.py`) : durée lue dans la question (« 2 heures », « 1h30 », « 45 min », « et pour 3 heures ? »),
+  même règle que le backend (15 minutes gratuites, puis 2 dinars par heure commencée) ;
+- **« pourquoi la barrière ne s'ouvre pas ? »** : causes possibles du règlement, en écartant « complet » si des
+  places sont libres en ce moment ;
+- **salutation, remerciement, question hors sujet** : réponse fixe.
+
+Le modèle rédige le reste, sous contrôle : réponse coupée (boucle) → passages du règlement ; chiffres des places
+oubliés → ajoutés en tête.
+
 ### Réglages pour un petit modèle (llama3.2:3b)
 
 - Température 0 : même question, même réponse.

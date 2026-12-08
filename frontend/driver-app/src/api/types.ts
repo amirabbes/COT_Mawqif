@@ -121,8 +121,8 @@ export interface AskResponse {
   sources: { n: number; title: string }[]
   /** Vrai si les places libres en direct ont été consultées. */
   usedLiveData: boolean
-  /** "generated" : rédigée par le modèle ; "extract" : passages du règlement (modèle absent ou indisponible). */
-  mode: 'generated' | 'extract'
+  /** "generated" : rédigée par le modèle ; "computed" : calculée par le code ; "extract" : passages du règlement. */
+  mode: 'generated' | 'computed' | 'extract'
 }
 
 export interface Problem {

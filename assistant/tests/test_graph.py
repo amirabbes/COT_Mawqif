@@ -23,7 +23,7 @@ def run(question, reply=("Réponse [1].", "end_turn"), history=None):
 
 
 def test_rule_question_uses_the_regulation_only():
-    state, seen, fetched = run("Quel est le tarif pour 2 heures ?")
+    state, seen, fetched = run("Quel est le tarif horaire ?")
     assert fetched == []                                   # pas besoin des places en direct
     prompt = seen["messages"][-1]["content"]
     assert "<reglement>" in prompt and "2 dinars" in prompt and "<disponibilites>" not in prompt
@@ -43,7 +43,7 @@ def test_history_is_kept_before_the_new_question():
 
 
 def test_refusal_gives_a_safe_message():
-    state, _, _ = run("question", reply=("", "refusal"))
+    state, _, _ = run("Quel est le tarif ?", reply=("", "refusal"))
     assert state["refused"] and "exploitant" in state["answer"]
 
 
@@ -86,7 +86,7 @@ def test_ollama_envoie_le_systeme_et_lit_la_reponse():
                 "prompt_eval_count": 500, "eval_count": 20}
 
     graph = build_graph(Settings(), INDEX, ollama_llm(Settings(), post=fake_post), lambda: PARKINGS)
-    state = graph.invoke({"question": "Combien coûte 2 heures ?", "history": []})
+    state = graph.invoke({"question": "Quel est le tarif horaire ?", "history": []})
     assert sent["url"].endswith("/api/chat") and sent["body"]["stream"] is False
     assert sent["body"]["messages"][0]["role"] == "system"
     assert state["answer"] == "Le tarif est de 4,000 TND [1]." and state["mode"] == "generated"
@@ -99,7 +99,7 @@ def test_ollama_arrete_repli_sur_le_reglement():
         raise LlmUnavailable("Ollama injoignable")
 
     graph = build_graph(Settings(), INDEX, ollama_llm(Settings(), post=down), lambda: PARKINGS)
-    state = graph.invoke({"question": "Combien coûte 2 heures ?", "history": []})
+    state = graph.invoke({"question": "Quel est le tarif horaire ?", "history": []})
     assert state["mode"] == "extract" and "indisponible" in state["answer"] and "Tarifs" in state["answer"]
 
 
@@ -108,3 +108,38 @@ def test_tidy_retire_les_titres_de_sources_en_tete():
 
     chunks = [c for c, _ in INDEX.search("tarif", 1)]
     assert tidy("[1] Tarifs\n\nDeux heures coûtent 4 dinars [1].", chunks) == "Deux heures coûtent 4 dinars [1]."
+
+
+def test_prix_calcule_par_le_code_et_donne_au_modele():
+    state, seen, _ = run("Combien coûte 2 heures et 10 minutes ?")
+    assert seen == {} and state["mode"] == "computed" and "6 dinars" in state["answer"]
+
+
+def test_bonjour_sans_appel_au_modele():
+    state, seen, _ = run("Bonjour")
+    assert seen == {} and state["answer"].startswith("Bonjour !")
+
+
+def test_question_hors_sujet_sans_appel_au_modele():
+    state, seen, _ = run("xyzzy quantique")
+    assert seen == {} and "tarifs" in state["answer"]
+
+
+def test_barriere_diagnostic_ecarte_complet_si_places_libres():
+    from mawqif_assistant.graph import barrier_diagnostic
+
+    d = barrier_diagnostic("Pourquoi la barrière ne s'est pas ouverte ?", PARKINGS)
+    assert "pas complet" in d and "liste noire" in d
+    assert barrier_diagnostic("Ouvre la barrière", PARKINGS) is None
+    full = [{**PARKINGS[0], "freeSlots": 0}]
+    assert "complet en ce moment" in barrier_diagnostic("pourquoi je suis refusé ?", full)
+
+
+def test_reponse_coupee_remplacee_par_le_reglement():
+    state, _, _ = run("Comment réserver une place ?", reply=("bla bla bla", "length"))
+    assert state["mode"] == "extract" and "Réservations" in state["answer"]
+
+
+def test_chiffres_des_places_ajoutes_si_le_modele_les_oublie():
+    state, _, _ = run("Reste-t-il des places maintenant ?", reply=("Oui, il y a de la place.", "stop"))
+    assert "3 places libres sur 10" in state["answer"]

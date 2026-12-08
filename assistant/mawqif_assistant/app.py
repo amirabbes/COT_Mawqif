@@ -46,7 +46,8 @@ class AskResponse(BaseModel):
     answer: str
     sources: list[Source]
     usedLiveData: bool
-    # "generated" : rédigée par le modèle ; "extract" : passages du règlement (sans modèle ou modèle indisponible).
+    # "generated" : rédigée par le modèle ; "computed" : calculée par le code (prix, causes d'un refus, salutation) ;
+    # "extract" : passages du règlement (sans modèle, modèle indisponible ou réponse coupée).
     mode: str
 
 

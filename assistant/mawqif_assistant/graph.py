@@ -1,10 +1,11 @@
 """
 Graphe LangGraph de l'assistant :
 
-    START -> recherche -> (question sur les places ?) -> disponibilites -> reponse -> END
-                                          \\-> sinon ----------------------/
+    START -> recherche -> tarif -> (question sur les places ?) -> disponibilites -> reponse -> END
+                                                \\-> sinon ----------------------/
 
 - recherche      : extraits du règlement les plus proches de la question (BM25, voir knowledge.py) ;
+- tarif          : prix calculé par le code si la question porte sur une durée (voir tarif.py) ;
 - disponibilites : places libres en direct (seulement si la question en parle) ;
 - reponse        : le modèle (Ollama en local, ou Claude) répond à partir de ce contexte uniquement, en citant ses
                    sources [n] ; sans modèle, ou si le modèle local ne répond pas, les passages sont renvoyés tels quels.
@@ -23,6 +24,7 @@ from . import tracing
 from .config import Settings
 from .knowledge import Chunk, Index, normalize
 from .live import describe
+from .tarif import price_fact
 
 SYSTEM = """Tu es l'assistant des parkings Mawqif. Tu réponds aux automobilistes.
 
@@ -42,7 +44,57 @@ Règles :
 
 # Mots qui signalent une question sur l'état actuel des places (accents ignorés).
 LIVE_WORDS = re.compile(r"\b(place|places|libre|libres|complet|complete|dispo|disponible|disponibles|disponibilite|"
-                        r"occupe|occupee|occupation|maintenant|actuellement|reste|restantes?)\b")
+                        r"occupe|occupee|occupation|maintenant|actuellement|reste|restantes?|"
+                        # questions sur la barrière : l'état réel du parking évite d'inventer « complet »
+                        r"barriere|ouvert|ouverte|ouvre|refuse|refusee|bloque|bloquee|entrer|rentrer)\b")
+
+# Salutations et remerciements : réponse fixe (un petit modèle répond n'importe quoi à « bonjour »).
+GREETING = re.compile(r"^\W*(bonjour|bonsoir|salut|hello|coucou|salam|aslema|hey)\b")
+THANKS = re.compile(r"^\W*(merci|ok|d'accord|super|parfait|top)\b")
+HELP = ("Je peux vous renseigner sur les tarifs, l'entrée sans ticket, les refus d'entrée, les réservations, "
+        "les places libres en direct et la liste noire. Par exemple : « Combien coûte 2 heures ? » ou "
+        "« Reste-t-il des places ? ». Pour toute autre demande, contactez l'exploitant du parking.")
+
+
+BARRIER_WHY = re.compile(r"\b(barriere|refus\w*|bloque\w*|ouvert\w*|ouvre|entrer|rentrer)\b")
+WHY = re.compile(r"\b(pourquoi|ne\b.*\bpas|n'?\w*\s+pas|probleme|impossible|refus\w*|bloque\w*)\b")
+# Mêmes causes que la section « Refus d'entrée » du règlement (et AccessRules côté backend).
+CAUSES = ["la plaque est illisible (sale, masquée ou abîmée)",
+          "la plaque est sur la liste noire de l'exploitant",
+          "la même plaque est déjà enregistrée à l'intérieur du parking",
+          "les places restantes sont gardées pour des réservations en cours"]
+
+
+def barrier_diagnostic(question: str, parkings: list[dict] | None) -> str | None:
+    """« Pourquoi la barrière ne s'ouvre pas ? » : causes possibles, en écartant « complet » si des places sont libres."""
+    q = normalize(question)
+    if not (BARRIER_WHY.search(q) and WHY.search(q)):
+        return None
+    causes = list(CAUSES)
+    if parkings:
+        free = sum(max(p.get("freeSlots", 0), 0) for p in parkings)
+        if free > 0:
+            first = (f"le parking n'est pas complet en ce moment ({free} place{'s' if free > 1 else ''} "
+                     f"libre{'s' if free > 1 else ''}) : ce n'est donc probablement pas un manque de place")
+        else:
+            first = "le parking est complet en ce moment : c'est la cause la plus probable"
+            causes = causes[:3]
+        lines = [f"- {first}", *(f"- {c}" for c in causes)]
+    else:
+        lines = ["- le parking est peut-être complet", *(f"- {c}" for c in causes)]
+    return ("La cause exacte n'est pas connue de l'assistant. Causes possibles :\n" + "\n".join(lines)
+            + "\nL'exploitant peut vérifier la situation et ouvrir la barrière manuellement.")
+
+
+def small_talk(question: str) -> str | None:
+    q = normalize(question).strip()
+    if len(q.split()) > 6:
+        return None
+    if GREETING.search(q):
+        return "Bonjour ! " + HELP
+    if THANKS.search(q):
+        return "Avec plaisir ! Avez-vous une autre question sur le stationnement ?"
+    return None
 
 
 class State(TypedDict, total=False):
@@ -50,6 +102,8 @@ class State(TypedDict, total=False):
     history: list[dict[str, str]]
     chunks: list[Chunk]
     live: str | None
+    price: str | None
+    diagnostic: str | None
     answer: str
     refused: bool
     # "generated" : rédigée par le modèle ; "extract" : passages du règlement renvoyés tels quels.
@@ -121,15 +175,17 @@ def tidy(text: str, chunks: list[Chunk]) -> str:
     return re.sub(r"\n{3,}", "\n\n", "\n".join(kept)).strip()
 
 
-def extract_answer(chunks: list[Chunk], live: str | None, note: str = "") -> str:
-    """Réponse sans modèle : les disponibilités, puis les deux passages du règlement les plus proches."""
+def extract_answer(chunks: list[Chunk], live: str | None, note: str = "", price: str | None = None) -> str:
+    """Réponse sans modèle : le prix calculé, les disponibilités, puis les deux passages du règlement les plus proches."""
     parts = [note] if note else []
+    if price:
+        parts.append(price)
     if live:
         parts.append(f"Places en direct :\n{live}")
     for i, c in enumerate(chunks[:2], 1):
         # Les lignes du fichier sont coupées à ~120 caractères : on les recolle, sauf devant un élément de liste.
         parts.append(f"[{i}] {c.title} : " + re.sub(r"\n(?!- )", " ", c.text.strip()))
-    if len(parts) == (1 if note else 0):
+    if not (chunks or live or price):
         parts.append("Je n'ai rien trouvé à ce sujet dans le règlement. Contactez l'exploitant du parking.")
     return "\n\n".join(parts)
 
@@ -174,17 +230,35 @@ def build_graph(settings: Settings, index: Index, llm: Llm | None, fetch: Callab
 
     @tracing.observe(name="disponibilites", as_type="tool")
     def live_status(state: State) -> State:
-        return {"live": describe(fetch())}
+        parkings = fetch()
+        return {"live": describe(parkings), "diagnostic": barrier_diagnostic(state["question"], parkings)}
+
+    @tracing.observe(name="tarif", as_type="tool")
+    def compute_price(state: State) -> State:
+        return {"price": price_fact(state["question"], state.get("history", []))}
 
     def answer(state: State) -> State:
-        chunks, live = state.get("chunks", []), state.get("live")
+        chunks, live, price = state.get("chunks", []), state.get("live"), state.get("price")
+        diagnostic = state.get("diagnostic")
+        # 1. Salutation, remerciement ou question sans rapport : réponse fixe (un petit modèle divague).
+        canned = small_talk(state["question"])
+        if canned or not (chunks or live or price):
+            return {"answer": canned or HELP, "refused": False, "mode": "computed"}
+        # 2. Réponse connue exactement par le code (prix, causes d'un refus) : donnée telle quelle. Même avec le
+        #    résultat sous les yeux, llama3.2:3b refaisait parfois le calcul, faux, ou inventait une cause.
+        if price or diagnostic:
+            parts = [p for p in (price, diagnostic) if p]
+            if live and not diagnostic:
+                parts.append(f"Places en ce moment :\n{live}")
+            return {"answer": "\n\n".join(parts), "refused": False, "mode": "computed"}
         if llm is None:
             return {"answer": extract_answer(chunks, live), "refused": False, "mode": "extract"}
-        context = "\n\n".join(f"[{i}] {c.title}\n{c.text}" for i, c in enumerate(state.get("chunks", []), 1))
+        # 3. Le modèle rédige à partir du règlement (et des places en direct).
+        context = "\n\n".join(f"[{i}] {c.title}\n{c.text}" for i, c in enumerate(chunks, 1))
         content = f"<reglement>\n{context or 'Aucun extrait trouvé.'}\n</reglement>\n"
+        # Places juste avant la question, en phrases : placées avant le règlement (qui parle de « complet »), le petit
+        # modèle répondait « complet » alors qu'il restait des places.
         if live:
-            # Juste avant la question, en phrases : un petit modèle (llama3.2:3b) les lit alors correctement ; placées
-            # avant le règlement (qui parle de « complet »), il répondait « complet » alors qu'il restait des places.
             content += f"\n<disponibilites>\nDisponibilités en ce moment (chiffres exacts, à utiliser tels quels) :\n{live}\n</disponibilites>\n"
         content += f"\nQuestion : {state['question']}"
         try:
@@ -195,14 +269,23 @@ def build_graph(settings: Settings, index: Index, llm: Llm | None, fetch: Callab
         if stop == "refusal" or not text:
             return {"answer": "Je ne peux pas répondre à cette question. Pour toute aide, contactez l'exploitant du parking.",
                     "refused": True, "mode": "generated"}
-        return {"answer": tidy(text, chunks) or text, "refused": False, "mode": "generated"}
+        if stop in ("length", "max_tokens"):
+            # Réponse coupée : le petit modèle part parfois en boucle. On renvoie le règlement plutôt qu'un texte cassé.
+            return {"answer": extract_answer(chunks, live), "refused": False, "mode": "extract"}
+        text = tidy(text, chunks) or text
+        # Contrôle : les chiffres des places en direct doivent figurer dans la réponse, sinon on les ajoute.
+        if live and not all(n in text for n in re.findall(r"\d+", live)):
+            text = f"Places en ce moment :\n{live}\n\n{text}"
+        return {"answer": text, "refused": False, "mode": "generated"}
 
     graph = StateGraph(State)
     graph.add_node("recherche", retrieve)
+    graph.add_node("tarif", compute_price)
     graph.add_node("disponibilites", live_status)
     graph.add_node("reponse", answer)
     graph.add_edge(START, "recherche")
-    graph.add_conditional_edges("recherche", needs_live, {"disponibilites": "disponibilites", "reponse": "reponse"})
+    graph.add_edge("recherche", "tarif")
+    graph.add_conditional_edges("tarif", needs_live, {"disponibilites": "disponibilites", "reponse": "reponse"})
     graph.add_edge("disponibilites", "reponse")
     graph.add_edge("reponse", END)
     return graph.compile()
