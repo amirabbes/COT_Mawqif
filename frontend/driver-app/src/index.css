@@ -407,3 +407,14 @@ th { color: var(--muted); font-weight: 600; font-size: 0.76rem; text-transform: 
 .feed-item time { font-size: 0.74rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .spark { position: relative; height: 150px; }
 .spark svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+/* Carte des parkings (Leaflet) */
+.parking-map { height: 300px; border-radius: 14px; border: 1px solid var(--line); overflow: hidden; z-index: 0; }
+.map-pin { position: relative; width: 38px; height: 38px; border-radius: 50% 50% 50% 4px; transform: rotate(-45deg); display: grid; place-items: center; background: var(--ok); border: 3px solid #fff; box-shadow: 0 2px 6px rgb(15 27 45 / 0.35); }
+.map-pin b { transform: rotate(45deg); color: #fff; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+.map-pin.warn { background: var(--warn); }
+.map-pin.bad { background: var(--bad); }
+.map-pin.selected { outline: 3px solid var(--brand); outline-offset: 1px; }
+.map-popup { display: grid; gap: 6px; min-width: 180px; font: inherit; color: #0e1a2b; }
+.map-popup-actions { display: flex; gap: 10px; align-items: center; }
+.map-popup-actions button { padding: 6px 12px; font-size: 0.85rem; }

@@ -77,7 +77,7 @@ sequenceDiagram
 | Décision d'accès automatique (capacité, réservation, liste noire) | ✅ | `AccessManager` + `AccessRules` (testées avec JUnit) : ouverture signée ou refus avec alerte ; onglet « Passages » (journal des passages, liste noire) |
 | Sortie : relecture de plaque, calcul de la durée | ✅ | durée et montant (heure commencée, 15 min gratuites), ouverture de la barrière |
 | Réservation | ✅ | création, consultation, annulation (automobiliste et exploitant) |
-| Parkings avec places libres, itinéraire | 🟡 | liste des parkings et lien d'itinéraire, pas de carte |
+| Parkings avec places libres, itinéraire | ✅ | carte OpenStreetMap (Leaflet) avec places libres en direct, « Ma position » et tri par distance, lien d'itinéraire |
 | Entrée sans ticket | ✅ | plaque reconnue → réservation consommée (dès 15 min avant le début) → ouverture |
 | KPI : taux d'occupation | ✅ | courbe en direct `OccupancyChart.tsx`, historique horaire sur 24 h (`/parkings/{id}/forecast`) |
 | KPI : durée moyenne, rotation, incidents, recettes | ✅ | `Kpis` (testé avec JUnit), `GET /parkings/{id}/stats` sur 24 h, 7 ou 30 jours, panneau « Indicateurs » |

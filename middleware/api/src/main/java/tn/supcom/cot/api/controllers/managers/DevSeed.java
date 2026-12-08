@@ -30,10 +30,26 @@ public class DevSeed {
         try {
             var config = ConfigProvider.getConfig();
             if (!config.getOptionalValue("mawqif.seed.enabled", Boolean.class).orElse(true)) return;
-            if (parkingRepository.findById("parking-1").isPresent()) return;
+            // Position affichée sur la carte de la PWA automobiliste (réglable, voir microprofile-config.properties).
+            double lat = config.getOptionalValue("mawqif.seed.lat", Double.class).orElse(36.8917);
+            double lon = config.getOptionalValue("mawqif.seed.lon", Double.class).orElse(10.1877);
+            var existing = parkingRepository.findById("parking-1");
+            if (existing.isPresent()) {
+                // Parking créé avant l'ajout de la carte : on lui donne seulement sa position.
+                var p = existing.get();
+                if (p.getLat() == null || p.getLon() == null) {
+                    p.setLat(lat);
+                    p.setLon(lon);
+                    parkingRepository.save(Versions.bump(p));
+                    LOG.info("DevSeed : position ajoutée à parking-1");
+                }
+                return;
+            }
 
             int slots = config.getOptionalValue("mawqif.seed.slots", Integer.class).orElse(10);
             var parking = Parking.of("parking-1", "Parking 1");
+            parking.setLat(lat);
+            parking.setLon(lon);
             parking.setTotalSlots(slots);
             parking.setFreeSlots(slots);
             parking.setUpdatedAt(Instant.now());

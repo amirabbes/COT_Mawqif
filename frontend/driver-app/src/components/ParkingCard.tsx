@@ -3,6 +3,7 @@ import { useSlots } from '../hooks/useSlots'
 import type { Parking, Slot } from '../api/types'
 import { Icon } from './Icon'
 import { ParkingLot } from './ParkingLot'
+import { level, positionOf, routeUrl } from '../geo'
 
 interface Props {
   parking: Parking
@@ -10,27 +11,21 @@ interface Props {
   slotEvents: Record<string, Slot>
   selected: boolean
   onReserve: () => void
+  /** « à 1,2 km » quand l'automobiliste a partagé sa position. */
+  distanceLabel?: string
 }
 
 const BARRIER_LABEL = { open: 'Barrière ouverte', closed: 'Barrière fermée', unknown: 'Barrière : état inconnu' } as const
 
-/** Niveau de disponibilité : vert, orange (moins de 20 % de places libres) ou rouge (complet). */
-function level(free: number, total: number): 'ok' | 'warn' | 'bad' {
-  if (free <= 0) return 'bad'
-  return total > 0 && free / total < 0.2 ? 'warn' : 'ok'
-}
-
-export function ParkingCard({ parking, slotEvents, selected, onReserve }: Props) {
+export function ParkingCard({ parking, slotEvents, selected, onReserve, distanceLabel }: Props) {
   const [expanded, setExpanded] = useState(false)
   const { slots, loading, error } = useSlots(parking.id, slotEvents, expanded)
 
   const lvl = level(parking.freeSlots, parking.totalSlots)
   const occupied = parking.totalSlots > 0 ? ((parking.totalSlots - parking.freeSlots) / parking.totalSlots) * 100 : 0
   const statusText = lvl === 'bad' ? 'Complet' : lvl === 'warn' ? 'Presque complet' : 'Disponible'
-  // lat/lon peuvent être absents de la réponse (champ omis) : on teste null ET undefined.
-  const route = parking.lat != null && parking.lon != null
-    ? `https://www.google.com/maps/dir/?api=1&destination=${parking.lat},${parking.lon}`
-    : null
+  const position = positionOf(parking)
+  const route = position ? routeUrl(position) : null
 
   return (
     <article className={`card interactive fade-in${selected ? ' selected' : ''}`}>
@@ -50,11 +45,12 @@ export function ParkingCard({ parking, slotEvents, selected, onReserve }: Props)
       </div>
 
       <div className="meta">
+        {distanceLabel && <span><Icon name="pin" size={14} /> {distanceLabel}</span>}
         <span><Icon name={parking.barrierState === 'open' ? 'unlock' : 'lock'} size={14} /> {BARRIER_LABEL[parking.barrierState]}</span>
         {parking.updatedAt && (
           <span><Icon name="clock" size={14} /> {new Date(parking.updatedAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</span>
         )}
-        {route && <a href={route} target="_blank" rel="noreferrer"><Icon name="pin" size={14} /> Itinéraire</a>}
+        {route && <a href={route} target="_blank" rel="noreferrer"><Icon name="arrow" size={14} /> Itinéraire</a>}
       </div>
 
       <div className="row">

@@ -4,11 +4,14 @@ import { AuthPanel } from './components/AuthPanel'
 import { Icon } from './components/Icon'
 import { ParkingCard } from './components/ParkingCard'
 import { ParkingLot } from './components/ParkingLot'
+import { ParkingMap } from './components/ParkingMap'
 import { Toasts } from './components/Toasts'
 import { ReservationForm } from './components/ReservationForm'
 import { useParkings } from './hooks/useParkings'
 import { useSession } from './hooks/useSession'
 import { useSlots } from './hooks/useSlots'
+import { distance, fmtDistance, positionOf } from './geo'
+import type { Position } from './geo'
 
 const LIVE_LABEL = { open: 'Temps réel', connecting: 'Connexion…', closed: 'Hors ligne' } as const
 
@@ -22,6 +25,10 @@ export default function App() {
   const [filter, setFilter] = useState<Filter>('all')
   const [search, setSearch] = useState('')
   const [online, setOnline] = useState(() => navigator.onLine)
+  const [here, setHere] = useState<Position | null>(null)
+  const [locating, setLocating] = useState(false)
+  const [geoError, setGeoError] = useState<string | null>(null)
+  const [showMap, setShowMap] = useState(true)
 
   useEffect(() => {
     const up = () => setOnline(true)
@@ -44,9 +51,39 @@ export default function App() {
     return { free, total, open: parkings.filter((p) => p.freeSlots > 0).length }
   }, [parkings])
 
+  // Distance de chaque parking quand l'automobiliste a partagé sa position (null sinon).
+  const distanceTo = (p: (typeof parkings)[number]) => {
+    const pos = positionOf(p)
+    return here && pos ? distance(here, pos) : null
+  }
   const visible = parkings
     .filter((p) => filter === 'all' || p.freeSlots > 0)
     .filter((p) => p.name.toLowerCase().includes(search.trim().toLowerCase()))
+    .map((p) => ({ parking: p, meters: distanceTo(p) }))
+    .sort((a, b) => (a.meters ?? Infinity) - (b.meters ?? Infinity))
+
+  function locate() {
+    if (!('geolocation' in navigator)) {
+      setGeoError("Ce navigateur ne donne pas accès à la position.")
+      return
+    }
+    setLocating(true)
+    setGeoError(null)
+    navigator.geolocation.getCurrentPosition(
+      (p) => {
+        setHere({ lat: p.coords.latitude, lon: p.coords.longitude })
+        setLocating(false)
+        setShowMap(true)
+      },
+      (err) => {
+        setGeoError(err.code === err.PERMISSION_DENIED
+          ? 'Position refusée : autorisez la localisation pour ce site dans le navigateur.'
+          : 'Position indisponible pour le moment.')
+        setLocating(false)
+      },
+      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 60_000 },
+    )
+  }
 
   function reserveAt(parkingId: string) {
     setSelected(parkingId)
@@ -132,6 +169,21 @@ export default function App() {
                 <button className={filter === 'available' ? 'active' : ''} onClick={() => setFilter('available')}>Avec places</button>
               </div>
             </div>
+            <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+              <button className="secondary small" onClick={locate} disabled={locating}>
+                <Icon name="pin" size={16} /> {locating ? 'Localisation…' : here ? 'Actualiser ma position' : 'Ma position'}
+              </button>
+              <button className="secondary small" onClick={() => setShowMap(!showMap)} aria-expanded={showMap}>
+                <Icon name="grid" size={16} /> {showMap ? 'Masquer la carte' : 'Afficher la carte'}
+              </button>
+              {here && <span className="muted small">Parkings triés du plus proche au plus loin.</span>}
+            </div>
+            {geoError && <div className="msg error"><Icon name="alert" /> {geoError}</div>}
+            {showMap && parkings.length > 0 && (
+              online
+                ? <ParkingMap parkings={parkings} me={here} selected={selected} onReserve={reserveAt} />
+                : <div className="panel empty">La carte n'est pas disponible hors connexion. La liste ci-dessous reste à jour.</div>
+            )}
             {parkings.length > 3 && (
               <input type="search" placeholder="Rechercher un parking…" value={search} onChange={(e) => setSearch(e.target.value)} />
             )}
@@ -152,13 +204,14 @@ export default function App() {
               </div>
             )}
             <div className="grid">
-              {visible.map((p) => (
+              {visible.map(({ parking: p, meters }) => (
                 <ParkingCard
                   key={p.id}
                   parking={p}
                   slotEvents={slotEvents}
                   selected={p.id === selected}
                   onReserve={() => reserveAt(p.id)}
+                  distanceLabel={meters !== null ? fmtDistance(meters) : undefined}
                 />
               ))}
             </div>
