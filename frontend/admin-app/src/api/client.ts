@@ -1,6 +1,6 @@
 import type {
-  Alert, Command, CreateReservationRequest, Forecast, Identity, Me, Parking, Problem, Reservation, Slot, SlotState, Stats,
-  Thing, TokenResponse,
+  Alert, BlacklistEntry, Command, CreateReservationRequest, Forecast, Identity, Me, Parking, Problem, Reservation, Slot, SlotState, Stats,
+  Thing, TokenResponse, Visit, VisitStatus,
 } from './types'
 
 // Deux services : l'API (api-1.0.war) et l'IAM (iam-1.0.war : connexion, comptes, /auth/me).
@@ -199,6 +199,14 @@ export const api = {
   getStats: (parkingId: string, hours = 24) => request<Stats>(`/parkings/${enc(parkingId)}/stats${query({ hours })}`),
   /** Occupation des 24 dernières heures et prévision pour les `hours` prochaines (opérateur). */
   getForecast: (parkingId: string, hours = 4) => request<Forecast>(`/parkings/${enc(parkingId)}/forecast${query({ hours })}`),
+
+  // Contrôle d'accès (opérateur) : journal des passages et liste noire
+  listVisits: (filter: { parkingId?: string; status?: VisitStatus; plate?: string; limit?: number } = {}) =>
+    request<Visit[]>(`/visits${query(filter)}`),
+  listBlacklist: () => request<BlacklistEntry[]>('/blacklist'),
+  addToBlacklist: (plate: string, reason: string) =>
+    request<BlacklistEntry>('/blacklist', { method: 'POST', body: JSON.stringify({ plate, reason }) }),
+  removeFromBlacklist: (plate: string) => request<void>(`/blacklist/${enc(plate)}`, { method: 'DELETE' }),
 
   listThings: (filter: { parkingId?: string; state?: 'online' | 'offline' } = {}) =>
     request<Thing[]>(`/things${query(filter)}`),

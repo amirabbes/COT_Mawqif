@@ -74,7 +74,7 @@ sequenceDiagram
 | Commande manuelle de la barrière | ✅ | REST → commande signée HMAC-SHA256 → MQTT → accusé ; rôle OPERATOR |
 | Alertes : parking complet, plaque refusée, mauvaise place, objet hors ligne | ✅ | `AlertManager` ; « objet hors ligne » levée automatiquement (Last Will MQTT) |
 | Alerte « tentative d'accès non autorisée » | ✅ | `unauthorized_access` : plaque sur liste noire ou déjà à l'intérieur (plaque clonée) |
-| Décision d'accès automatique (capacité, réservation, liste noire) | ✅ | `AccessManager` + `AccessRules` (testées avec JUnit) : ouverture signée ou refus avec alerte ; liste noire via `/blacklist` |
+| Décision d'accès automatique (capacité, réservation, liste noire) | ✅ | `AccessManager` + `AccessRules` (testées avec JUnit) : ouverture signée ou refus avec alerte ; onglet « Passages » (journal des passages, liste noire) |
 | Sortie : relecture de plaque, calcul de la durée | ✅ | durée et montant (heure commencée, 15 min gratuites), ouverture de la barrière |
 | Réservation | ✅ | création, consultation, annulation (automobiliste et exploitant) |
 | Parkings avec places libres, itinéraire | 🟡 | liste des parkings et lien d'itinéraire, pas de carte |

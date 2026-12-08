@@ -16,6 +16,19 @@ export function fromNow(iso: string | null): string {
   return fmtDateTime(iso)
 }
 
+/** Durée lisible : « 42 s », « 12 min », « 2 h 05 ». */
+export function fmtDuration(seconds: number | null): string {
+  if (seconds === null) return '—'
+  if (seconds < 60) return `${seconds} s`
+  const minutes = Math.round(seconds / 60)
+  if (minutes < 60) return `${minutes} min`
+  return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')}`
+}
+
+/** Montant en dinars, au millime : « 4,000 TND ». */
+export const fmtMoney = (tnd: number) =>
+  `${tnd.toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} TND`
+
 /** Message lisible pour une erreur d'API. */
 export function errorText(err: unknown): string {
   if (typeof err === 'object' && err !== null && 'status' in err && 'message' in err) {

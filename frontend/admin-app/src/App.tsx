@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { logout } from './api/client'
+import { Access } from './components/Access'
 import { Accounts } from './components/Accounts'
 import { Alerts } from './components/Alerts'
 import { Dashboard } from './components/Dashboard'
@@ -14,7 +15,7 @@ import { ROLE_LABEL } from './format'
 import { useAdminData } from './hooks/useAdminData'
 import { useSession } from './hooks/useSession'
 
-type Tab = 'dashboard' | 'alerts' | 'reservations' | 'things' | 'accounts' | 'log'
+type Tab = 'dashboard' | 'alerts' | 'access' | 'reservations' | 'things' | 'accounts' | 'log'
 
 const LIVE_LABEL = { open: 'Temps réel', connecting: 'Connexion…', closed: 'Hors ligne' } as const
 
@@ -39,6 +40,7 @@ export default function App() {
   const operations: NavItem[] = [
     { id: 'dashboard', label: 'Tableau de bord', icon: 'grid' },
     { id: 'alerts', label: 'Alertes', icon: 'bell', badge: openAlerts },
+    { id: 'access', label: 'Passages', icon: 'gate' },
     { id: 'reservations', label: 'Réservations', icon: 'calendar' },
     { id: 'things', label: 'Objets connectés', icon: 'cpu', badge: offline },
   ]
@@ -95,6 +97,7 @@ export default function App() {
           {data.error && <div className="msg error"><Icon name="alert" /> {data.error}</div>}
           {tab === 'dashboard' && <Dashboard data={data} onNavigate={setTab} />}
           {tab === 'alerts' && <Alerts data={data} />}
+          {tab === 'access' && <Access data={data} />}
           {tab === 'reservations' && <Reservations parkings={data.parkings} />}
           {tab === 'things' && <Things data={data} />}
           {tab === 'log' && <EventLog data={data} />}

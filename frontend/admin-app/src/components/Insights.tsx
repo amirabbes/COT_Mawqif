@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api/client'
 import type { AlertType, Forecast, Stats } from '../api/types'
-import { errorText } from '../format'
+import { errorText, fmtDuration, fmtMoney } from '../format'
 import type { AdminData } from '../hooks/useAdminData'
 import { ForecastChart } from './ForecastChart'
 import { Icon } from './Icon'
@@ -20,16 +20,6 @@ const INCIDENT_LABEL: Record<AlertType, string> = {
   thing_offline: 'objet hors ligne',
   unauthorized_access: 'accès non autorisé',
 }
-
-function duration(seconds: number | null): string {
-  if (seconds === null) return '—'
-  if (seconds < 60) return `${seconds} s`
-  const minutes = Math.round(seconds / 60)
-  if (minutes < 60) return `${minutes} min`
-  return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')}`
-}
-
-const money = (tnd: number) => `${tnd.toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} TND`
 
 function Tile({ icon, value, label, sub }: { icon: IconName; value: string; label: string; sub?: string }) {
   return (
@@ -108,9 +98,9 @@ export function Insights({ data }: { data: AdminData }) {
         <div className="kpis">
           <Tile icon="car" value={`${stats.entries}`} label="entrées"
             sub={`${stats.exits} sortie${stats.exits > 1 ? 's' : ''} · ${stats.refused} refus`} />
-          <Tile icon="clock" value={duration(stats.averageStaySeconds)} label="durée moyenne" />
+          <Tile icon="clock" value={fmtDuration(stats.averageStaySeconds)} label="durée moyenne" />
           <Tile icon="refresh" value={stats.rotation.toLocaleString('fr-FR')} label="rotation (voitures par place)" />
-          <Tile icon="key" value={money(stats.revenue)} label="recettes" />
+          <Tile icon="key" value={fmtMoney(stats.revenue)} label="recettes" />
           <Tile icon="bell" value={`${stats.incidentsTotal}`} label={`incident${stats.incidentsTotal > 1 ? 's' : ''}`} sub={incidents || undefined} />
         </div>
       )}

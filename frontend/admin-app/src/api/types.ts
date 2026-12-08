@@ -173,6 +173,14 @@ export interface Forecast {
   forecast: OccupancyPoint[]
 }
 
+/** Plaque interdite (liste noire). */
+export interface BlacklistEntry {
+  plate: string
+  reason: string
+  addedBy: string | null
+  createdAt: string | null
+}
+
 // ---------- WebSocket (voir docs/contracts/README.md) ----------
 
 export type LiveView = 'driver' | 'admin'
