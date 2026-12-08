@@ -288,13 +288,6 @@ Version en ligne :
 | API REST | `https://api.mawqif.abrdns.com/v1` |
 | IAM | `https://iam.mawqif.abrdns.com/v1` |
 
-#### 6. Autre domaine (sans Terraform)
-
-Renseigner `infra/wildfly/*-prod.properties` (remplacer `your-domain.tld`), lancer le mode B avec `WF_ENV=prod`, `CORS_ENABLED=false`
-(WildFly ajoute alors lui-même les en-têtes CORS pour les origines `https://`), `IAM_JWT_SECRET` (même clé pour `iam` et `api`),
-`HOSTS_API_URL` et `HOSTS_IAM_URL`, et placer HTTPS devant WildFly : les scripts de l'enseignant redirigent le port 80 vers HTTPS.
-
----
 
 ## Licence
 
