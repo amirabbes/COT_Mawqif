@@ -110,7 +110,7 @@ sequenceDiagram
 ### Choix différents du cahier des charges
 
 - **Service IAM maison au lieu de Keycloak** : un WAR léger (`iam-1.0.war`) déployé sur le même WildFly, qui émet des JWT
-  vérifiés par l'API. Il consomme beaucoup moins de mémoire que Keycloak sur un petit serveur, et nous en maîtrisons tout le code.
+  vérifiés par l'API. Il consomme beaucoup moins de mémoire que Keycloak sur un petit serveur.
 - **Caddy au lieu de Nginx** : Caddy obtient et renouvelle seul les certificats Let's Encrypt, sans script supplémentaire.
 
 ---
