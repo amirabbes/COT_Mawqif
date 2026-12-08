@@ -1,6 +1,7 @@
 package tn.supcom.cot.api.boundaries;
 
 import tn.supcom.cot.api.entities.Alert;
+import tn.supcom.cot.api.entities.Notification;
 import tn.supcom.cot.api.entities.BarrierCommand;
 import tn.supcom.cot.api.entities.BlacklistEntry;
 import tn.supcom.cot.api.entities.Parking;
@@ -43,11 +44,22 @@ public final class Dtos {
         }
     }
 
+    /** evidenceSha256 : empreinte de la photo (GET /alerts/{id}/evidence), null si l'alerte n'en a pas. */
     public record AlertDto(String id, String parkingId, String type, String status, Integer slot, String plate,
-                           String message, Instant createdAt, Instant acknowledgedAt) {
+                           String message, Instant createdAt, Instant acknowledgedAt, String evidenceSha256,
+                           Instant evidenceCapturedAt) {
         public static AlertDto from(Alert a) {
             return new AlertDto(a.getId(), a.getParkingId(), a.getType(), a.getStatus(), a.getSlot(), a.getPlate(),
-                    a.getMessage(), a.getCreatedAt(), a.getAcknowledgedAt());
+                    a.getMessage(), a.getCreatedAt(), a.getAcknowledgedAt(), a.getEvidenceSha256(),
+                    a.getEvidenceCapturedAt());
+        }
+    }
+
+    public record NotificationDto(String id, String alertId, String parkingId, String type, String title, String message,
+                                  String plate, Integer slot, boolean evidence, Instant createdAt, Instant readAt) {
+        public static NotificationDto from(Notification n) {
+            return new NotificationDto(n.getId(), n.getAlertId(), n.getParkingId(), n.getType(), n.getTitle(),
+                    n.getMessage(), n.getPlate(), n.getSlot(), n.isEvidence(), n.getCreatedAt(), n.getReadAt());
         }
     }
 

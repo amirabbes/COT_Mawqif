@@ -47,6 +47,22 @@ Exemples :
 {"event":"slot_state","parking":"parking-1","slot":7,"state":"occupied","plate":"123 TUN 4567","ts":"2026-11-10T08:30:12Z"}
 ```
 
+## Preuve d'un mauvais stationnement
+
+`alerts/<parkingId>/wrong_parking` peut porter une photo de la caméra intérieure :
+
+```json
+{"slot": 4, "plate": "123 TUN 4567", "reason": "deux places occupées", "ts": "2026-12-08T15:40:00Z",
+ "evidence": {"contentType": "image/png", "capturedAt": "2026-12-08T15:40:00Z", "data": "<base64>"}}
+```
+
+- JPEG ou PNG seulement (pas de SVG, qui peut contenir du script), 512 Kio au plus une fois décodée.
+- Le backend vérifie la signature du fichier, calcule l'empreinte SHA-256 et la recopie dans l'alerte : on peut
+  ensuite vérifier que la photo n'a pas été modifiée. Une photo refusée est ignorée, l'alerte est quand même levée.
+- L'exploitant la voit par `GET /alerts/{id}/evidence` ; l'automobiliste concerné (réservation de cette plaque)
+  reçoit une notification et la voit par `GET /notifications/{id}/evidence`.
+- Tant que le Raspberry Pi n'est pas branché, le simulateur envoie une vue de dessus générée (marquée « SIMULATION »).
+
 ## Statut et Last Will
 
 Chaque objet publie `{"state":"online"}` (retenu) à la connexion et déclare un *Last Will* `{"state":"offline"}` sur son propre topic `status`. Le backend passe alors l'objet à `offline` et lève une alerte `thing_offline`.

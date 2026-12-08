@@ -40,6 +40,9 @@ public class AlertRepository extends AbstractMongoRepository<Alert> {
         alert.setCreatedAt(createdAt == null ? null : createdAt.toInstant());
         var acknowledgedAt = document.getDate("acknowledgedAt");
         alert.setAcknowledgedAt(acknowledgedAt == null ? null : acknowledgedAt.toInstant());
+        alert.setEvidenceSha256(document.getString("evidenceSha256"));
+        var capturedAt = document.getDate("evidenceCapturedAt");
+        alert.setEvidenceCapturedAt(capturedAt == null ? null : capturedAt.toInstant());
         return alert;
     }
 
@@ -53,6 +56,8 @@ public class AlertRepository extends AbstractMongoRepository<Alert> {
                 .append("plate", alert.getPlate())
                 .append("message", alert.getMessage())
                 .append("createdAt", alert.getCreatedAt() == null ? null : Date.from(alert.getCreatedAt()))
-                .append("acknowledgedAt", alert.getAcknowledgedAt() == null ? null : Date.from(alert.getAcknowledgedAt()));
+                .append("acknowledgedAt", alert.getAcknowledgedAt() == null ? null : Date.from(alert.getAcknowledgedAt()))
+                .append("evidenceSha256", alert.getEvidenceSha256())
+                .append("evidenceCapturedAt", alert.getEvidenceCapturedAt() == null ? null : Date.from(alert.getEvidenceCapturedAt()));
     }
 }

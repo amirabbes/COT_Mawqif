@@ -28,6 +28,7 @@ tags:
   - name: parkings
   - name: things
   - name: alerts
+  - name: notifications
   - name: reservations
   - name: access
   - name: system
@@ -330,6 +331,76 @@ paths:
               schema:
                 type: array
                 items: { $ref: "#/components/schemas/Alert" }
+  /alerts/{alertId}:
+    get:
+      tags: [alerts]
+      summary: Une alerte
+      description: Rôle `operator`.
+      parameters:
+        - $ref: "#/components/parameters/AlertId"
+      responses:
+        "200":
+          description: L'alerte
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Alert" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /alerts/{alertId}/evidence:
+    get:
+      tags: [alerts]
+      summary: Photo de preuve horodatée d'une alerte (mauvais stationnement)
+      description: |
+        Rôle `operator`. Image envoyée par la caméra intérieure dans le message MQTT `alerts/<parking>/wrong_parking`
+        (champ `evidence`, voir le contrat MQTT), conservée telle quelle avec son empreinte SHA-256.
+        Servie avec `Cache-Control: private`, `X-Content-Type-Options: nosniff` et `Content-Security-Policy: default-src 'none'`.
+      parameters:
+        - $ref: "#/components/parameters/AlertId"
+      responses:
+        "200": { $ref: "#/components/responses/Evidence" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /notifications:
+    get:
+      tags: [notifications]
+      summary: Notifications du compte connecté (plus récentes d'abord)
+      description: |
+        Créées par le backend quand une alerte (`wrong_parking`, `plate_refused`, `unauthorized_access`) porte la plaque
+        d'une réservation active ou utilisée du compte, dans ce parking. Chacun ne voit que les siennes.
+        Une nouvelle notification est signalée sur le WebSocket `driver` par `notification_created` `{ownerId}`.
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 30 }
+      responses:
+        "200":
+          description: Les notifications
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Notification" }
+  /notifications/{notificationId}/read:
+    post:
+      tags: [notifications]
+      summary: Marquer une notification comme lue
+      parameters:
+        - $ref: "#/components/parameters/NotificationId"
+      responses:
+        "200":
+          description: Notification mise à jour
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Notification" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /notifications/{notificationId}/evidence:
+    get:
+      tags: [notifications]
+      summary: Photo de preuve jointe à une notification
+      description: Même image et mêmes en-têtes que `GET /alerts/{alertId}/evidence`. 404 si la notification n'est pas au compte.
+      parameters:
+        - $ref: "#/components/parameters/NotificationId"
+      responses:
+        "200": { $ref: "#/components/responses/Evidence" }
+        "404": { $ref: "#/components/responses/Problem" }
   /alerts/{alertId}/acknowledge:
     post:
       tags: [alerts]
@@ -508,6 +579,16 @@ components:
       in: path
       required: true
       schema: { type: string, examples: [camera-entree] }
+    AlertId:
+      name: alertId
+      in: path
+      required: true
+      schema: { type: string }
+    NotificationId:
+      name: notificationId
+      in: path
+      required: true
+      schema: { type: string }
   headers:
     ETag:
       description: Version de la ressource (CRC-32C, voir `ETagSupport`).
@@ -518,6 +599,20 @@ components:
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
+    Evidence:
+      description: Photo de preuve (PNG ou JPEG, 512 Kio au plus, signature vérifiée à la réception)
+      headers:
+        X-Evidence-SHA256:
+          description: Empreinte SHA-256 de l'image, calculée à la réception (intégrité de la preuve).
+          schema: { type: string, pattern: "^[0-9a-f]{64}$" }
+        X-Evidence-Captured-At:
+          description: Heure de prise de vue indiquée par la caméra.
+          schema: { type: string, format: date-time }
+      content:
+        image/png:
+          schema: { type: string, format: binary }
+        image/jpeg:
+          schema: { type: string, format: binary }
   schemas:
     TokenRequest:
       type: object
@@ -627,6 +722,25 @@ components:
         message: { type: [string, "null"] }
         createdAt: { type: string, format: date-time }
         acknowledgedAt: { type: [string, "null"], format: date-time }
+        evidenceSha256:
+          type: [string, "null"]
+          description: Empreinte SHA-256 de la photo de preuve, null sans photo.
+        evidenceCapturedAt: { type: [string, "null"], format: date-time }
+    Notification:
+      type: object
+      required: [id, alertId, parkingId, type, title, message, evidence, createdAt]
+      properties:
+        id: { type: string }
+        alertId: { type: string }
+        parkingId: { type: string }
+        type: { $ref: "#/components/schemas/AlertType" }
+        title: { type: string }
+        message: { type: string }
+        plate: { type: [string, "null"] }
+        slot: { type: [integer, "null"] }
+        evidence: { type: boolean, description: Vrai si une photo de preuve est jointe. }
+        createdAt: { type: string, format: date-time }
+        readAt: { type: [string, "null"], format: date-time }
     Stats:
       type: object
       required: [parkingId, from, to, entries, refused, exits, rotation, revenue, incidents, incidentsTotal]

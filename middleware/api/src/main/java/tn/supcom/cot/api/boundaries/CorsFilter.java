@@ -41,6 +41,6 @@ public class CorsFilter implements ContainerResponseFilter {
         h.putSingle("Vary", "Origin");
         h.putSingle("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
         h.putSingle("Access-Control-Allow-Headers", "Content-Type, Authorization, If-Match");
-        h.putSingle("Access-Control-Expose-Headers", "ETag, Location");
+        h.putSingle("Access-Control-Expose-Headers", "ETag, Location, X-Evidence-SHA256, X-Evidence-Captured-At");
     }
 }

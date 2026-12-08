@@ -16,7 +16,11 @@ Le nom d'utilisateur et le mot de passe sont lus dans le fichier .env
 Topics utilisés (même convention que le backend du prof) :
     things/<objet>/status            état d'un objet (online / offline)
     things/<objet>/datum             données : voiture détectée, état d'une place...
-    alerts/<parking>/<type>          alertes : parking_full, wrong_parking
+    alerts/<parking>/<type>          alertes : parking_full, wrong_parking (avec photo de preuve PNG)
+
+Pour la démonstration des notifications : réserver une plaque dans la PWA automobiliste, puis lancer
+    python simulator/simulator.py --plates "123 TUN 4567"
+la moitié des voitures qui arrivent portent alors une de ces plaques.
 """
 import argparse
 import base64
@@ -33,6 +37,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import paho.mqtt.client as mqtt
+
+import snapshot
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -60,11 +66,17 @@ def random_plate() -> str:
 class Simulator:
     DEVICES = ["camera-entree", "camera-interieure", "capteur-distance", "barriere"]
 
-    def __init__(self, client: mqtt.Client, parking: str, slots: int):
+    def __init__(self, client: mqtt.Client, parking: str, slots: int, plates: list[str] | None = None):
         self.client = client
         self.parking = parking
         self.slots = slots
+        self.plates = plates or []  # plaques réservées dans la PWA, pour la démonstration
         self.occupied: dict[int, str] = {}  # numéro de place -> plaque
+
+    def next_plate(self) -> str:
+        inside = set(self.occupied.values())
+        candidates = [p for p in self.plates if p not in inside]
+        return random.choice(candidates) if candidates and random.random() < 0.5 else random_plate()
 
     def publish(self, topic: str, payload: dict) -> None:
         text = json.dumps(payload, ensure_ascii=False)
@@ -79,7 +91,7 @@ class Simulator:
         return [n for n in range(1, self.slots + 1) if n not in self.occupied]
 
     def car_arrives(self) -> None:
-        plate = random_plate()
+        plate = self.next_plate()
         self.publish("things/camera-entree/datum",
                      {"event": "vehicle_entered", "parking": self.parking,
                       "plate": plate, "ts": now()})
@@ -128,12 +140,18 @@ class Simulator:
         time.sleep(3)  # le temps que la voiture passe
         self.publish("things/barriere/datum", {"event": "barrier_state", "parking": cmd["parking"], "state": "closed", "ts": now()})
 
-    def wrong_parking(self) -> None:
-        slot = random.choice(list(self.occupied))
-        self.publish(f"alerts/{self.parking}/wrong_parking",
-                     {"slot": slot, "plate": self.occupied[slot],
-                      "reason": random.choice(["deux places occupées", "mal garé (angle)"]),
-                      "ts": now()})
+    def wrong_parking(self, slot: int | None = None) -> None:
+        slot = slot if slot is not None else random.choice(list(self.occupied))
+        ts = now()
+        photo = snapshot.wrong_parking(self.slots, self.occupied, slot, self.occupied[slot], ts, self.parking)
+        payload = {"slot": slot, "plate": self.occupied[slot],
+                   "reason": random.choice(["deux places occupées", "mal garé (angle)"]), "ts": ts,
+                   "evidence": {"contentType": "image/png", "capturedAt": ts,
+                                "data": base64.b64encode(photo).decode()}}
+        text = json.dumps(payload, ensure_ascii=False)
+        self.client.publish(f"alerts/{self.parking}/wrong_parking", text, qos=1).wait_for_publish(timeout=5)
+        shown = {**payload, "evidence": f"<PNG {len(photo)} octets>"}
+        print(f"-> alerts/{self.parking}/wrong_parking  {json.dumps(shown, ensure_ascii=False)}")
 
     def step(self) -> None:
         """Choisit au hasard un événement réaliste."""
@@ -189,13 +207,14 @@ def main() -> None:
     p.add_argument("--interval", type=float, default=3.0, help="secondes entre deux événements")
     p.add_argument("--count", type=int, default=0, help="nombre d'événements (0 = sans fin)")
     p.add_argument("--seed", type=int, help="pour obtenir toujours la même séquence")
+    p.add_argument("--plates", default="", help="plaques réservées à utiliser souvent, séparées par des virgules")
     args = p.parse_args()
     args.port = args.port or (1882 if args.tls else 1883)
     if args.seed is not None:
         random.seed(args.seed)
 
     client = connect(args)
-    sim = Simulator(client, args.parking, args.slots)
+    sim = Simulator(client, args.parking, args.slots, [p.strip().upper() for p in args.plates.split(",") if p.strip()])
     # La barrière simulée écoute ses commandes ; on répond dans un autre fil pour ne pas bloquer la boucle MQTT.
     client.message_callback_add(
         "things/+/cmd", lambda _c, _u, msg: threading.Thread(target=sim.on_command, args=(msg.payload,), daemon=True).start())

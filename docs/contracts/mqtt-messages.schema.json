@@ -106,7 +106,20 @@
         "slot": { "type": "integer", "minimum": 1 },
         "plate": { "$ref": "#/$defs/plate" },
         "reason": { "type": "string" },
-        "ts": { "$ref": "#/$defs/ts" }
+        "ts": { "$ref": "#/$defs/ts" },
+        "evidence": { "$ref": "#/$defs/evidence" }
+      },
+      "additionalProperties": false
+    },
+
+    "evidence": {
+      "description": "Photo de preuve de la caméra intérieure : JPEG ou PNG en base64, 512 Kio au plus une fois décodée. Le backend vérifie la signature du fichier et calcule son empreinte SHA-256.",
+      "type": "object",
+      "required": ["contentType", "data"],
+      "properties": {
+        "contentType": { "enum": ["image/jpeg", "image/png"] },
+        "data": { "type": "string", "contentEncoding": "base64", "maxLength": 699056 },
+        "capturedAt": { "$ref": "#/$defs/ts" }
       },
       "additionalProperties": false
     },

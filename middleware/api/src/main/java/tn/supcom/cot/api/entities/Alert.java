@@ -15,13 +15,16 @@ public class Alert extends NosqlEntity {
     public static final String ACKNOWLEDGED = "acknowledged";
 
     @Column private String parkingId;
-    @Column private String type;       // parking_full | wrong_parking | plate_refused | thing_offline
+    @Column private String type;       // parking_full | wrong_parking | plate_refused | thing_offline | unauthorized_access
     @Column private String status = OPEN;
     @Column private Integer slot;
     @Column private String plate;
     @Column private String message;
     @Column private Instant createdAt;
     @Column private Instant acknowledgedAt;
+    /** Empreinte SHA-256 de la preuve (image), ou null si l'alerte n'en a pas. */
+    @Column private String evidenceSha256;
+    @Column private Instant evidenceCapturedAt;
 
     public static Alert of(String parkingId, String type) {
         var a = new Alert();
@@ -48,4 +51,8 @@ public class Alert extends NosqlEntity {
     public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
     public Instant getAcknowledgedAt() { return acknowledgedAt; }
     public void setAcknowledgedAt(Instant acknowledgedAt) { this.acknowledgedAt = acknowledgedAt; }
+    public String getEvidenceSha256() { return evidenceSha256; }
+    public void setEvidenceSha256(String evidenceSha256) { this.evidenceSha256 = evidenceSha256; }
+    public Instant getEvidenceCapturedAt() { return evidenceCapturedAt; }
+    public void setEvidenceCapturedAt(Instant evidenceCapturedAt) { this.evidenceCapturedAt = evidenceCapturedAt; }
 }
