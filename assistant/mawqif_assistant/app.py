@@ -55,6 +55,8 @@ class AskResponse(BaseModel):
     # "generated" : rédigée par le modèle ; "computed" : calculée par le code (prix, causes d'un refus, salutation) ;
     # "extract" : passages du règlement (sans modèle, modèle indisponible ou réponse coupée).
     mode: str
+    # Identifiant de la trace Langfuse (null si LLMOps désactivé) : eval/evaluer.py y attache son score.
+    traceId: str | None = None
 
 
 def graph():
@@ -136,7 +138,9 @@ def ask(body: AskRequest, authorization: str | None = Header(default=None)):
     caller = caller_of(authorization)
     check_rate(caller)
     try:
-        state = graph().invoke({"question": body.question.strip(), "history": clean_history(body.history)})
+        with tracing.trace("question", user_id=caller.subject, tags=["question"], input=body.question) as t:
+            state = graph().invoke({"question": body.question.strip(), "history": clean_history(body.history)})
+            t.output({"answer": state.get("answer"), "mode": state.get("mode")})
     except (anthropic.CredentialsError, anthropic.AuthenticationError):
         raise HTTPException(503, "Assistant non configuré : clé d'API Anthropic absente ou invalide.")
     except anthropic.RateLimitError:
@@ -151,7 +155,7 @@ def ask(body: AskRequest, authorization: str | None = Header(default=None)):
     return AskResponse(answer=state["answer"],
                        sources=[Source(n=i, title=c.title) for i, c in enumerate(chunks, 1)],
                        usedLiveData=bool(state.get("live")),
-                       mode=state.get("mode", "generated"))
+                       mode=state.get("mode", "generated"), traceId=t.id)
 
 
 class ExplainRequest(BaseModel):
@@ -166,6 +170,7 @@ class ExplainResponse(BaseModel):
     sources: list[str]
     mode: str
     promptVersion: int | None
+    traceId: str | None = None
 
 
 class ReportRequest(BaseModel):
@@ -195,13 +200,15 @@ def explain(body: ExplainRequest, authorization: str | None = Header(default=Non
             raise HTTPException(404, "Notification introuvable.")
         item, audience = found[0], "driver"
     try:
-        with tracing.trace("explication", user_id=caller.subject, tags=[audience, item.get("type", "")]):
+        with tracing.trace("explication", user_id=caller.subject, tags=[audience, item.get("type", "")],
+                           input={"type": item.get("type"), "audience": audience}) as t:
             result = explainer.explain(item, audience, index, llm())
+            t.output(result)
     finally:
         tracing.flush()
     if result["mode"] == "generated":
         record_call(caller)
-    return ExplainResponse(**result)
+    return ExplainResponse(**result, traceId=t.id)
 
 
 @app.post("/v1/report")
@@ -216,10 +223,12 @@ def report(body: ReportRequest, authorization: str | None = Header(default=None)
     forecast = api_get(f"/parkings/{pid}/forecast?hours=4", authorization)
     alerts = api_get(f"/alerts?parkingId={pid}&status=open&limit={reporter.ALERT_LIMIT}", authorization)
     try:
-        with tracing.trace("rapport", user_id=caller.subject, tags=["rapport"]):
+        with tracing.trace("rapport", user_id=caller.subject, tags=["rapport"],
+                           input={"parkingId": body.parkingId, "hours": body.hours}) as t:
             result = reporter.build(parking, stats, forecast, alerts, body.hours, llm())
+            t.output({"synthesis": result["synthesis"], "mode": result["mode"]})
     finally:
         tracing.flush()
     if result["mode"] == "generated":
         record_call(caller)
-    return result
+    return {**result, "traceId": t.id}

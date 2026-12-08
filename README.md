@@ -106,7 +106,7 @@ sequenceDiagram
 | mTLS avec certificats X.509 | ⏳ | une autorité de certification de test existe, utilisée pour le TLS du broker |
 | Raspberry Pi, caméras, vision, lecture de plaque | ⏳ | remplacés pour l'instant par le simulateur (`simulator/`) |
 | Assistant IA (RAG, LangGraph) | ✅ | `assistant/` : règlement indexé (BM25), graphe LangGraph, modèle local gratuit (Ollama, `llama3.2:3b`) ou Claude, repli sans modèle ; lecture seule, compte connecté obligatoire. Répond aux questions (panneau « Assistant »), explique les incidents (bouton « Expliquer » des notifications et des alertes), rédige le rapport de l'administrateur (« Rapport IA » du panneau Indicateurs) ; chiffres et actions calculés par le code, texte du modèle contrôlé |
-| LLMOps Langfuse | 🟡 | traces de chaque question si les clés Langfuse sont définies (facultatif, désactivé par défaut) |
+| LLMOps Langfuse | ✅ | Langfuse auto-hébergé (`docker compose --profile llmops up -d`) : une trace par question, explication ou rapport ; prompts versionnés (`assistant/prompts`, publiés par `scripts/publier_prompts.py`) ; scores des contrôles automatiques et de l'évaluation (`eval/evaluer.py`, 41/41) |
 
 ### Choix différents du cahier des charges
 

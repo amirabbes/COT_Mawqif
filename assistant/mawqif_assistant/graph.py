@@ -264,11 +264,15 @@ def build_graph(settings: Settings, index: Index, llm: Llm | None, fetch: Callab
                     "refused": True, "mode": "generated"}
         if stop in ("length", "max_tokens"):
             # Réponse coupée : le petit modèle part parfois en boucle. On renvoie le règlement plutôt qu'un texte cassé.
+            tracing.score("reponse_controlee", 0, comment="réponse coupée : passages du règlement renvoyés")
             return {"answer": extract_answer(chunks, live), "refused": False, "mode": "extract"}
         text = tidy(text, chunks) or text
         # Contrôle : les chiffres des places en direct doivent figurer dans la réponse, sinon on les ajoute.
         if live and not all(n in text for n in re.findall(r"\d+", live)):
             text = f"Places en ce moment :\n{live}\n\n{text}"
+            tracing.score("reponse_controlee", 0, comment="chiffres des places oubliés : ajoutés par le code")
+        else:
+            tracing.score("reponse_controlee", 1)
         return {"answer": text, "refused": False, "mode": "generated"}
 
     graph = StateGraph(State)

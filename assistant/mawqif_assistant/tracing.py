@@ -59,25 +59,41 @@ def record_generation(**fields: Any) -> None:
     _safe(lambda: get_client().update_current_generation(**fields))
 
 
+class Trace:
+    """Trace en cours : identifiant (renvoyé au client pour l'évaluation) et sortie à enregistrer."""
+
+    def __init__(self) -> None:
+        self.id: str | None = None
+        self._span: Any = None
+
+    def output(self, value: Any) -> None:
+        if self._span is not None:
+            _safe(lambda: self._span.update(output=value))
+
+
 @contextlib.contextmanager
-def trace(name: str, user_id: str | None = None, tags: list[str] | None = None) -> Iterator[None]:
-    """Regroupe une requête en une trace nommée, rattachée au compte (identifiant opaque de l'IAM, jamais le nom)."""
+def trace(name: str, user_id: str | None = None, tags: list[str] | None = None,
+          input: Any = None) -> Iterator[Trace]:
+    """Regroupe une requête en UNE trace nommée (span racine : étapes du graphe, appels au modèle et scores dessous),
+    rattachée au compte par son identifiant opaque de l'IAM, jamais par son nom."""
+    current = Trace()
     if not ENABLED:
-        yield
+        yield current
         return
+    stack = contextlib.ExitStack()
     try:
         from langfuse import propagate_attributes
-        manager = propagate_attributes(trace_name=name, user_id=user_id, tags=tags)
-        manager.__enter__()
+        stack.enter_context(propagate_attributes(trace_name=name, user_id=user_id, tags=[t for t in tags or [] if t]))
+        current._span = stack.enter_context(get_client().start_as_current_observation(name=name, as_type="agent",
+                                                                                        input=input))
+        current.id = get_client().get_current_trace_id()
     except Exception as e:  # noqa: BLE001
         LOG.warning("Langfuse : %s", e)
-        yield
-        return
     try:
-        yield
+        yield current
     finally:
         with contextlib.suppress(Exception):
-            manager.__exit__(None, None, None)
+            stack.close()
 
 
 def score(name: str, value: float | str, comment: str | None = None) -> None:

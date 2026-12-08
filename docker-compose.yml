@@ -154,10 +154,11 @@ services:
       MAWQIF_API_URL: http://wildfly:8080/api/v1
       IAM_JWT_SECRET: ${IAM_JWT_SECRET:-dev-only-change-me-iam-secret-0123456789}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-*}
-      # LLMOps (facultatif) : traces dans Langfuse si les deux clés sont définies
+      # LLMOps (facultatif) : traces, prompts versionnés et scores dans Langfuse si les deux clés sont définies.
+      # Langfuse auto-hébergé (profil llmops ci-dessous) : LANGFUSE_HOST=http://langfuse-web:3000
       LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
       LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
-      LANGFUSE_HOST: ${LANGFUSE_HOST:-https://cloud.langfuse.com}
+      LANGFUSE_HOST: ${LANGFUSE_HOST:-http://langfuse-web:3000}
     ports:
       - "8090:8090"
     extra_hosts:
@@ -165,9 +166,148 @@ services:
     depends_on:
       - wildfly
 
+  # ---------- LLMOps : Langfuse auto-hébergé (gratuit, rien ne sort de la machine) ----------
+  # Version allégée du docker-compose officiel de Langfuse v4 (sans passerelle IA) : interface web + worker,
+  # PostgreSQL, ClickHouse, Redis, MinIO. Environ 2 Go de RAM. Seule l'interface est exposée (http://localhost:3000).
+  # Le projet « mawqif », ses clés d'API et le compte administrateur sont créés au premier démarrage
+  # (LANGFUSE_INIT_*, à définir dans .env : voir .env.example).
+  # Lancer avec :  docker compose --profile llmops up -d
+  langfuse-worker:
+    image: docker.langfuse.com/langfuse/langfuse-worker:${LANGFUSE_IMAGE_TAG:-4}
+    container_name: mawqif-langfuse-worker
+    restart: unless-stopped
+    profiles: ["llmops"]
+    depends_on: &langfuse-depends-on
+      langfuse-postgres: { condition: service_healthy }
+      langfuse-minio: { condition: service_healthy }
+      langfuse-redis: { condition: service_healthy }
+      langfuse-clickhouse: { condition: service_healthy }
+    environment: &langfuse-env
+      NEXTAUTH_URL: ${LANGFUSE_URL:-http://localhost:3000}
+      DATABASE_URL: postgresql://postgres:${LANGFUSE_DB_PASSWORD:-langfuse-dev}@langfuse-postgres:5432/postgres
+      SALT: ${LANGFUSE_SALT:-dev-only-change-me-salt}
+      ENCRYPTION_KEY: ${LANGFUSE_ENCRYPTION_KEY:-0000000000000000000000000000000000000000000000000000000000000000}
+      TELEMETRY_ENABLED: "false"
+      CLICKHOUSE_MIGRATION_URL: clickhouse://langfuse-clickhouse:9000
+      CLICKHOUSE_URL: http://langfuse-clickhouse:8123
+      CLICKHOUSE_USER: clickhouse
+      CLICKHOUSE_PASSWORD: ${LANGFUSE_DB_PASSWORD:-langfuse-dev}
+      CLICKHOUSE_CLUSTER_ENABLED: "false"
+      LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+      LANGFUSE_S3_EVENT_UPLOAD_REGION: auto
+      LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: minio
+      LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${LANGFUSE_DB_PASSWORD:-langfuse-dev}
+      LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://langfuse-minio:9000
+      LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
+      LANGFUSE_S3_EVENT_UPLOAD_PREFIX: events/
+      LANGFUSE_S3_MEDIA_UPLOAD_BUCKET: langfuse
+      LANGFUSE_S3_MEDIA_UPLOAD_REGION: auto
+      LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID: minio
+      LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY: ${LANGFUSE_DB_PASSWORD:-langfuse-dev}
+      LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://langfuse-minio:9000
+      LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE: "true"
+      LANGFUSE_S3_MEDIA_UPLOAD_PREFIX: media/
+      REDIS_HOST: langfuse-redis
+      REDIS_PORT: "6379"
+      REDIS_AUTH: ${LANGFUSE_DB_PASSWORD:-langfuse-dev}
+
+  langfuse-web:
+    image: docker.langfuse.com/langfuse/langfuse:${LANGFUSE_IMAGE_TAG:-4}
+    container_name: mawqif-langfuse-web
+    restart: unless-stopped
+    profiles: ["llmops"]
+    depends_on: *langfuse-depends-on
+    ports:
+      - "3000:3000"
+    environment:
+      <<: *langfuse-env
+      NEXTAUTH_SECRET: ${LANGFUSE_NEXTAUTH_SECRET:-dev-only-change-me-nextauth}
+      LANGFUSE_INIT_ORG_ID: mawqif
+      LANGFUSE_INIT_ORG_NAME: Mawqif
+      LANGFUSE_INIT_PROJECT_ID: mawqif
+      LANGFUSE_INIT_PROJECT_NAME: Assistant Mawqif
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+      LANGFUSE_INIT_USER_EMAIL: ${LANGFUSE_ADMIN_EMAIL:-admin@mawqif.local}
+      LANGFUSE_INIT_USER_NAME: Administrateur
+      LANGFUSE_INIT_USER_PASSWORD: ${LANGFUSE_ADMIN_PASSWORD:-}
+      LANGFUSE_DISABLE_SIGNUP_ONBOARDING: "true"
+      AUTH_DISABLE_SIGNUP: "true"
+
+  langfuse-clickhouse:
+    image: docker.io/clickhouse/clickhouse-server:26.3.62.3
+    container_name: mawqif-langfuse-clickhouse
+    restart: unless-stopped
+    profiles: ["llmops"]
+    user: "101:101"
+    environment:
+      CLICKHOUSE_DB: default
+      CLICKHOUSE_USER: clickhouse
+      CLICKHOUSE_PASSWORD: ${LANGFUSE_DB_PASSWORD:-langfuse-dev}
+    volumes:
+      - langfuse_clickhouse_data:/var/lib/clickhouse
+      - langfuse_clickhouse_logs:/var/log/clickhouse-server
+    healthcheck:
+      test: wget --no-verbose --tries=1 --spider http://localhost:8123/ping || exit 1
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 1s
+
+  langfuse-minio:
+    image: cgr.dev/chainguard/minio
+    container_name: mawqif-langfuse-minio
+    restart: unless-stopped
+    profiles: ["llmops"]
+    entrypoint: sh
+    command: -c 'mkdir -p /data/langfuse && minio server --address ":9000" --console-address ":9001" /data'
+    environment:
+      MINIO_ROOT_USER: minio
+      MINIO_ROOT_PASSWORD: ${LANGFUSE_DB_PASSWORD:-langfuse-dev}
+    volumes:
+      - langfuse_minio_data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 1s
+      timeout: 5s
+      retries: 5
+      start_period: 1s
+
+  langfuse-redis:
+    image: docker.io/redis:7
+    container_name: mawqif-langfuse-redis
+    restart: unless-stopped
+    profiles: ["llmops"]
+    command: --requirepass ${LANGFUSE_DB_PASSWORD:-langfuse-dev} --maxmemory-policy noeviction
+    volumes:
+      - langfuse_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${LANGFUSE_DB_PASSWORD:-langfuse-dev}", "ping"]
+      interval: 3s
+      timeout: 10s
+      retries: 10
+
+  langfuse-postgres:
+    image: docker.io/postgres:17
+    container_name: mawqif-langfuse-postgres
+    restart: unless-stopped
+    profiles: ["llmops"]
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${LANGFUSE_DB_PASSWORD:-langfuse-dev}
+      POSTGRES_DB: postgres
+      TZ: UTC
+      PGTZ: UTC
+    volumes:
+      - langfuse_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
   # ---------- Plus tard (à ajouter quand on en aura besoin) ----------
   # keycloak:   authentification OAuth 2.0 / OpenID Connect (semaine 6)
-  # langfuse:   suivi de l'agent IA (semaine 6)
   # nginx:      TLS 1.3 devant le backend (semaine 6)
 
 volumes:
@@ -175,3 +315,8 @@ volumes:
   mongo_data:
   mosquitto_data:
   nodered_data:
+  langfuse_postgres_data:
+  langfuse_clickhouse_data:
+  langfuse_clickhouse_logs:
+  langfuse_minio_data:
+  langfuse_redis_data:

@@ -40,8 +40,7 @@ question ─► recherche (RAG) ─► places en direct ? ─► réponse (LLM) 
 - **Sécurité** : jeton d'accès de l'IAM obligatoire (même vérification HS256 que l'API : signature, émetteur,
   type `access`, expiration), 20 questions par compte toutes les 10 minutes, historique limité à 8 échanges.
   Le règlement et les disponibilités sont passés au modèle comme documentation, pas comme instructions.
-- **LLMOps** (facultatif) : chaque question est tracée dans Langfuse si `LANGFUSE_PUBLIC_KEY` et
-  `LANGFUSE_SECRET_KEY` sont définies.
+- **LLMOps** : traces, prompts versionnés et scores dans Langfuse (voir « LLMOps avec Langfuse » ci-dessous).
 
 ### Explications d'incidents et rapports
 
@@ -62,7 +61,33 @@ Les prompts sont des fichiers de `prompts/` (`assistant-qa`, `explain-driver`, `
 leur version et leur empreinte SHA-256 dans `prompts/versions.json`. Un test (`tests/test_prompts.py`) échoue si un
 prompt est modifié sans incrémenter sa version. Chaque réponse indique la version utilisée (`promptVersion`), et
 chaque génération tracée dans Langfuse est rattachée au prompt et à sa version. Si Langfuse est configuré, le prompt
-d'étiquette `production` y est lu (mise à jour sans redéploiement), sinon le fichier local est utilisé.
+d'étiquette `production` y est lu (mise à jour sans redéploiement), sinon le fichier local est utilisé. Langfuse
+numérote ses propres versions : `promptVersion` est alors celle de Langfuse, et le message de chaque version publiée
+rappelle la version et l'empreinte locales.
+
+### LLMOps avec Langfuse
+
+Langfuse est auto-hébergé avec le projet (gratuit, aucune donnée ne quitte la machine) :
+
+```bash
+# 1. Dans .env : LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY, LANGFUSE_ADMIN_PASSWORD et les secrets (voir .env.example)
+docker compose --profile llmops up -d            # ~2,7 Go de RAM ; interface http://localhost:3000
+docker compose up -d assistant                   # relit les clés : /v1/health indique "tracing": true
+python scripts/publier_prompts.py                # depuis assistant/ : publie les prompts (étiquette production)
+python eval/evaluer.py                           # évaluation + score « eval_mots_cles » sur chaque trace
+```
+
+Connexion à l'interface avec `LANGFUSE_ADMIN_EMAIL` / `LANGFUSE_ADMIN_PASSWORD` (projet « Assistant Mawqif », créé
+au premier démarrage). Ce qu'on y trouve :
+
+| Élément | Contenu |
+|---|---|
+| Traces | une par requête : `question`, `explication` ou `rapport`, avec les étapes du graphe (recherche, tarif, disponibilités), l'appel au modèle (texte envoyé et reçu, jetons, durée) ; rattachée au compte par son identifiant opaque de l'IAM, jamais par son nom |
+| Prompts | `assistant-qa`, `explain-driver`, `explain-operator`, `report`, versionnés ; chaque génération indique la version utilisée |
+| Scores | `reponse_controlee`, `explication_controlee`, `synthese_controlee` : 1 si le texte du modèle est gardé, 0 si un contrôle l'a corrigé ou remplacé (avec le motif) ; `eval_mots_cles` : résultat de l'évaluation |
+
+Sans clés, rien n'est envoyé et l'assistant fonctionne de la même façon. Langfuse Cloud (offre gratuite) marche
+aussi : clés du projet et `LANGFUSE_HOST=https://cloud.langfuse.com`.
 
 **Le règlement doit suivre le code** : toute modification d'une règle dans `AccessRules`, `AccessManager` ou
 `ReservationManager` doit être reportée dans `knowledge/reglement.md`.
@@ -134,7 +159,9 @@ et donne un score :
 python eval/evaluer.py            # compte admin (non limité), service http://localhost:8090
 ```
 
-À relancer après chaque changement du règlement, du graphe ou du modèle. Résultats avec `llama3.2:3b` :
+À relancer après chaque changement du règlement, du graphe, d'un prompt ou du modèle. Avec Langfuse, chaque
+réponse reçoit le score `eval_mots_cles` : on compare les versions de prompt et les modèles dans l'interface.
+Résultats avec `llama3.2:3b` :
 
 | Étape | Score |
 |---|---|
