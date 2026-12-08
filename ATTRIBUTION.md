@@ -41,6 +41,12 @@ Ce document est un livrable obligatoire devant être complété et mis à jour �
 | KPI et prévision d'occupation | Claude (Claude Code) | `Kpis`, `OccupancyForecast`, `StatsManager`, routes `/parkings/{id}/stats` et `/parkings/{id}/forecast`, tests JUnit `KpisTest` et `OccupancyForecastTest`, panneau « Indicateurs » et graphique `ForecastChart.tsx` de la PWA exploitant. |
 | Onglet Passages et carte des parkings | Claude (Claude Code) | `Access.tsx` (journal des passages, liste noire) dans la PWA exploitant ; `ParkingMap.tsx` (carte Leaflet / OpenStreetMap), `geo.ts` (distance, tri par proximité) dans la PWA automobiliste ; position de `parking-1` dans `DevSeed`. |
 | Assistant IA (RAG, LangGraph, Ollama/Claude) | Claude (Claude Code) | Service `assistant/` : règlement `knowledge/reglement.md` rédigé à partir des règles du backend (avec mots-clés de recherche), index BM25, choix du modèle (Ollama local gratuit, Claude, ou sans modèle) avec repli automatique, réglages pour `llama3.2:3b`, graphe LangGraph (recherche, places en direct, réponse), vérification des JWT de l'IAM, limite de débit, traces Langfuse facultatives, tests pytest, Dockerfile, service Docker Compose, job CI ; panneau `Assistant.tsx` de la PWA automobiliste. |
+| Fiabilité de l'assistant et évaluation | Claude (Claude Code) | `tarif.py` (prix calculés par le code), diagnostic « barrière fermée », réponses fixes (salutations), contrôles des réponses du modèle (`guards.py`), FAQ `knowledge/faq.md` vérifiée sur le code du backend, jeu d'évaluation `eval/cas.json` (41 questions) et script `eval/evaluer.py`. |
+| Agent IA : explication des incidents et rapports | Claude (Claude Code) | `explain.py` (explication d'une notification ou d'une alerte, actions à suivre écrites par le code), `report.py` (rapport d'exploitation : chiffres du backend, synthèse rédigée par le modèle et contrôlée), `mawqif_api.py` (lecture de l'API avec le jeton de l'utilisateur), routes `/v1/explain` et `/v1/report`, prompts versionnés `assistant/prompts/` avec test d'empreinte ; boutons « Expliquer » et « Rapport IA » dans les PWA. |
+| LLMOps avec Langfuse | Claude (Claude Code) | Profil Docker Compose `llmops` (Langfuse auto-hébergé, adapté du fichier officiel : voir section 3), une trace par requête, rattachement des générations à la version du prompt, scores des contrôles et de l'évaluation, script `scripts/publier_prompts.py`. |
+| Preuve de mauvais stationnement et notifications | Claude (Claude Code) | Backend : entités `Evidence` et `Notification`, `EvidenceRules` (vérification PNG/JPEG, taille, SHA-256) et test JUnit, `NotificationManager`, routes `/alerts/{id}/evidence` et `/notifications` ; simulateur : image PNG générée (`snapshot.py`) jointe à l'alerte ; contrat MQTT et OpenAPI ; cloche et panneau `Notifications.tsx` (PWA automobiliste), photo et empreinte dans l'onglet Alertes (PWA exploitant). |
+| Passerelle Node-RED (règles en périphérie) | Claude (Claude Code) | `infra/nodered/` : flux générés par `generer_flux.py` (occupation locale, parking complet, barrière bloquée, messages hors contrat, statut par Last Will), `settings.js` (identifiants MQTT lus dans l'environnement), service Docker Compose, option `--passerelle nodered` du simulateur. |
+| Documentation de l'avancement | Claude (Claude Code) | Mise à jour du README (tableau d'avancement, écarts justifiés au cahier des charges : modèle local au lieu d'une API LLM externe, Langfuse auto-hébergé), des README de l'assistant et de Node-RED, et de ce fichier. |
 | Installation et exécution locale avec Docker | Claude (Claude Code) | Mise en place de Docker Desktop, génération des secrets `.env` et des certificats locaux, démarrage de la pile en mode virtual hosts (`*.mawqif.local`) et tests de bout en bout. |
 | Explications du déploiement et préparation de la démo | Claude (Claude Code) | Explication de la chaîne Terraform → provision → Docker/WildFly/Caddy, du pipeline CI/CD et de SSM ; schéma du déploiement ; scénario de démonstration. |
 | Migration DNS DuckDNS → ClouDNS  | Claude | Remplacement de `duckdns-update.sh` par `cloudns-update.sh` (URL Dynamic DNS lue dans SSM), variables Terraform `domain` et `cloudns_dynamic_url` avec validation, minuteur systemd `mawqif-cloudns`, vérification DNS du domaine racine et des sous-domaines `www`/`admin`/`api`/`iam`. |
@@ -58,12 +64,14 @@ Ce document est un livrable obligatoire devant être complété et mis à jour �
 *Précisez si vous avez utilisé une base de code préexistante.*
 
 *   **Code de départ enseignant / squelette du cours :**
-    *   [ ] Oui (indiquer quels modules : .....)
-    *   [x] Non
+    *   [x] Oui (indiquer quels modules : scripts WildFly `infra/wildfly/cli/*.cli` (`default-host.cli`, `add-host.cli`, `add-api.cli`), fournis par l'enseignant et utilisés sans modification pour le mode « WildFly sert tout »)
+    *   [ ] Non
 *   **Réutilisation d'anciens projets (Années précédentes / GitHub externes) :**
     *   [ ] Oui (Lien du dépôt d'origine : `https://github.com...`)
     *   [x] Non
     *   *Si Oui, listez les fichiers ou concepts importés directement :* .........
+*   **Configurations de logiciels tiers :**
+    *   Services Langfuse du `docker-compose.yml` (profil `llmops`) : adaptés du fichier `docker-compose.yml` officiel du dépôt `https://github.com/langfuse/langfuse` (licence MIT), réduit (sans passerelle IA, services internes non exposés) et renommé pour Mawqif.
 
 ---
 
@@ -79,6 +87,7 @@ Ce document est un livrable obligatoire devant être complété et mis à jour �
 | **Frontend / PWA** | 10 % | 90 % | 0 % |
 | **Scripts d'Infra / Déploiement** | 15 % | 85 % | 0 % |
 | **Simulateur / Données / Scénarios** | 10 % | 90 % | 0 % |
+| **Agent IA / LLMOps** | 10 % | 90 % | 0 % |
 
 
 ---

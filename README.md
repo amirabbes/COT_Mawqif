@@ -28,6 +28,10 @@ Côté automobiliste (front-office) :
 - parkings proches avec les places libres, itinéraire
 - réservation et entrée sans ticket
 - assistant qui répond à partir du règlement et des tarifs
+- notification en cas d'incident sur son véhicule (mauvais stationnement avec photo, entrée refusée), expliquée par l'IA
+
+Agent IA : il répond aux questions, explique les incidents, notifie les automobilistes et rédige les rapports de
+l'administrateur, suivi avec Langfuse (LLMOps). Il ne prend aucune décision.
 
 Les deux interfaces sont des PWA, installables et consultables hors connexion.
 
@@ -39,7 +43,8 @@ L'état réel de chaque point est donné dans [Avancement](#avancement-par-rappo
 2. Le backend décide : places restantes, réservation, liste noire.
 3. Si c'est accepté, il envoie une commande signée à la barrière. Sinon, il lève une alerte.
 4. À l'intérieur, la caméra suit chaque véhicule et vérifie qu'il est bien dans sa place.
-5. En cas de mauvais stationnement, une preuve horodatée est enregistrée et l'agent IA aide à expliquer l'alerte.
+5. En cas de mauvais stationnement, une photo horodatée est enregistrée avec son empreinte SHA-256 ; l'exploitant est
+   alerté, l'automobiliste qui a réservé avec cette plaque est notifié, et l'agent IA explique l'incident à chacun.
 6. À la sortie, la plaque est relue et la durée calculée.
 
 ```mermaid
@@ -148,9 +153,20 @@ Le détail de l'architecture est dans [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE
 Objectif du cahier des charges : une architecture Zero Trust (DTLS 1.2 pour CoAP, TLS 1.3, mTLS X.509, OAuth 2.0 / OIDC,
 commandes signées, journal d'audit).
 
-Déjà en place : HTTPS TLS 1.3, MQTT en TLS 1.3 avec identifiant et mot de passe, jetons JWT avec rôles (ADMIN, OPERATOR, DRIVER)
-et scopes, commandes de barrière signées (HMAC-SHA256, expiration de 10 s), traçabilité des commandes, secrets stockés
-dans AWS SSM Parameter Store. Le reste est indiqué dans le tableau d'avancement.
+Déjà en place :
+
+- HTTPS TLS 1.3, MQTT en TLS 1.3 avec identifiant et mot de passe ;
+- jetons JWT avec rôles (ADMIN, OPERATOR, DRIVER) et scopes, vérifiés aussi par le service IA ;
+- commandes de barrière signées (HMAC-SHA256, expiration de 10 s), seul le backend en émet : ni la passerelle
+  Node-RED ni l'agent IA ne peuvent commander la barrière ;
+- traçabilité des commandes et des passages ;
+- preuves de mauvais stationnement vérifiées (type et taille de l'image) et scellées par une empreinte SHA-256 ;
+  photo et notification visibles seulement par l'exploitant et par l'automobiliste concerné ;
+- agent IA en lecture seule, avec le jeton de l'utilisateur (il ne voit que ce que l'utilisateur a le droit de
+  voir), limite de débit, traces Langfuse rattachées à un identifiant opaque (jamais au nom) ;
+- secrets dans `.env` (développement) ou AWS SSM Parameter Store (production), jamais dans le dépôt.
+
+Pas encore en place : mTLS X.509, DTLS 1.2 / CoAP, OIDC (voir le tableau d'avancement).
 
 ### Technologies
 
@@ -171,8 +187,10 @@ dans AWS SSM Parameter Store. Le reste est indiqué dans le tableau d'avancement
 middleware/      backend Java : core (commun), iam (comptes, JWT), api (REST, WebSocket, MQTT)
 frontend/        admin-app (PWA exploitant), driver-app (PWA automobiliste)
 simulator/       simulateur des objets IoT (Python)
-assistant/       assistant IA des automobilistes (Python : FastAPI, LangGraph, Ollama ou Claude)
-infra/           configuration locale : Mosquitto, scripts WildFly de l'enseignant, certificats de test
+assistant/       agent IA (Python : FastAPI, LangGraph, Ollama ou Claude) : questions, explications d'incidents,
+                 rapports ; prompts versionnés (prompts/), évaluation (eval/)
+infra/           configuration locale : Mosquitto, passerelle Node-RED (nodered/), scripts WildFly de l'enseignant,
+                 certificats de test
 deploy/aws/      déploiement en production : Terraform, scripts du serveur, Caddy
 tests/           tests de bout en bout (REST Client, MongoDB)
 scripts/         démonstration du pipeline MQTT
@@ -226,6 +244,18 @@ Assistant IA : `http://localhost:8090/v1`. Il utilise par défaut Ollama install
 sans Ollama, il renvoie les passages du règlement. Voir [`assistant/README.md`](assistant/README.md).
 MongoDB : `mongodb://<MONGO_USER>:<MONGO_PASSWORD>@localhost:27018/cot_db?authSource=admin` (port **27018** sur la machine).
 
+**Options du mode A** (facultatives, chacune lancée à part) :
+
+| Option | Commande | Accès |
+|---|---|---|
+| Modèle d'IA local | installer [Ollama](https://ollama.com), puis `ollama pull llama3.2:3b` | utilisé par l'assistant (port 8090) |
+| LLMOps Langfuse | `docker compose --profile llmops up -d` (~2,7 Go de RAM), puis `cd assistant; python scripts/publier_prompts.py` | `http://localhost:3000` (compte `LANGFUSE_ADMIN_EMAIL` / `LANGFUSE_ADMIN_PASSWORD` de `.env`) |
+| Passerelle Node-RED | `docker compose --profile gateway up -d`, puis `python simulator\simulator.py --passerelle nodered` | `http://localhost:1880` |
+
+Pour la démonstration des notifications : réserver une place dans la PWA automobiliste, puis lancer le simulateur
+avec la plaque réservée, `python simulator\simulator.py --plates "123 TUN 4567"` : ses incidents (mauvais
+stationnement avec photo) arrivent dans la cloche de l'automobiliste.
+
 **Mode B — « WildFly sert tout » (consigne de l'enseignant)** : WildFly sert lui-même les deux PWA, l'API et l'IAM, chacun sur son nom de
 domaine (hôtes virtuels Undertow), grâce aux scripts `infra/wildfly/cli/*.cli` (`default-host.cli`, `add-host.cli`, `add-api.cli`, fournis
 par l'enseignant et non modifiés) et aux fichiers `infra/wildfly/*-dev.properties` / `*-prod.properties`.
@@ -270,6 +300,10 @@ Pour passer d'un mode à l'autre : `docker compose -f docker-compose.yml -f dock
 - `scripts/demo-mqtt-pipeline.sh` (Git Bash) : publie des messages MQTT de test (objets en ligne, entrée d'un véhicule, place occupée, alerte)
   directement dans le conteneur Mosquitto.
 - `tests/mongodb-playground.mongodb.js` (extension VS Code « MongoDB ») : affiche le contenu de chaque collection.
+- Tests automatiques (aussi exécutés par la CI) : JUnit du backend (règles d'accès, KPI, prévision, preuves),
+  `python -m pytest -q` dans `assistant/`, `python simulator/check_contract.py` (contrat MQTT).
+- Qualité de l'agent IA : `python assistant/eval/evaluer.py` (41 questions ; scores envoyés à Langfuse s'il tourne).
+- Passerelle Node-RED : scénario de test décrit dans [`infra/nodered/README.md`](infra/nodered/README.md).
 
 #### 4. Héberger sur le réseau local et s'y connecter depuis d'autres appareils
 
@@ -311,6 +345,15 @@ Version en ligne :
 | API REST | `https://api.mawqif.abrdns.com/v1` |
 | IAM | `https://iam.mawqif.abrdns.com/v1` |
 
+
+## Prochaines étapes
+
+1. mTLS avec certificats X.509 pour les objets, la passerelle et les services (l'autorité de certification de test existe).
+2. File d'attente hors ligne sur la passerelle Node-RED (messages gardés si le cloud est injoignable).
+3. OpenID Connect sur le service IAM.
+4. Tests d'intégration et mise à jour du schéma d'architecture.
+5. CoAP / DTLS 1.2 entre capteurs et passerelle.
+6. Matériel : Raspberry Pi, caméras, détection et lecture de plaque, flux vidéo annoté.
 
 ## Licence
 
