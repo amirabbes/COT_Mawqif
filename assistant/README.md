@@ -11,7 +11,8 @@ question ─► recherche (RAG) ─► places en direct ? ─► réponse (LLM) 
             BM25 sur knowledge/   GET /parkings          citations [n]
 ```
 
-- **RAG** : `knowledge/reglement.md` est découpé en sections (`## …`) et indexé en BM25 (`knowledge.py`), avec une
+- **RAG** : `knowledge/reglement.md` (règlement) et `knowledge/faq.md` (réponses courtes aux questions fréquentes,
+  plus faciles à exploiter pour un petit modèle) sont découpés en sections (`## …`) et indexé en BM25 (`knowledge.py`), avec une
   racine grossière des mots (« gratuitement » = « gratuites ») et une ligne `<!-- mots-clés : … -->` par section
   (indexée, jamais montrée). Les sections les plus proches sont fournies au modèle, qui les cite par leur numéro.
 - **LangGraph** (`graph.py`) : nœuds `recherche` → `disponibilites` (seulement si la question parle de places
@@ -64,10 +65,12 @@ grand (`ASSISTANT_MODEL=llama3.1:8b` après `ollama pull llama3.1:8b`, ~8 Go de 
 
 | Route | Réponse |
 |---|---|
-| `GET /v1/health` | `{"status":"UP","provider":"ollama","model":"llama3.2:3b","sections":10,"tracing":false}` |
+| `GET /v1/health` | `{"status":"UP","provider":"ollama","model":"llama3.2:3b","sections":16,"tracing":false}` |
 | `POST /v1/ask` | corps `{"question": "...", "history": [{"role":"user","content":"..."}, ...]}` (2 à 1000 caractères, 8 échanges au plus) → `{"answer","sources":[{"n","title"}],"usedLiveData","mode"}` |
 
-Erreurs : `401` sans jeton valide, `429` trop de questions, `503` modèle Claude non configuré ou indisponible.
+Erreurs : `401` sans jeton valide, `429` trop de questions (20 réponses rédigées par le modèle par compte et par
+10 minutes ; les réponses calculées ne comptent pas, les comptes ADMIN ne sont pas limités), `503` modèle Claude non
+configuré ou indisponible.
 
 ## Lancer
 
@@ -86,6 +89,27 @@ uvicorn mawqif_assistant.app:app --port 8090        # ASSISTANT_PROVIDER=ollama 
 ```
 
 Pour Claude : `ASSISTANT_PROVIDER=anthropic` et `ant auth login` (ou `ANTHROPIC_API_KEY`).
+
+## Évaluation de la qualité (LLMOps)
+
+`eval/cas.json` contient 41 questions, chacune avec les mots que la réponse doit contenir ou ne pas contenir (dont 8
+reformulations jamais utilisées pendant les réglages). `eval/evaluer.py` interroge le service réel, modèle compris,
+et donne un score :
+
+```bash
+python eval/evaluer.py            # compte admin (non limité), service http://localhost:8090
+```
+
+À relancer après chaque changement du règlement, du graphe ou du modèle. Résultats avec `llama3.2:3b` :
+
+| Étape | Score |
+|---|---|
+| Modèle seul, règlement brut (essais à la main) | prix faux (« 2 000 TND »), « complet » alors qu'il restait des places, causes inventées |
+| + calculs par le code, contrôles des réponses (33 questions) | 30/33 (91 %) |
+| + FAQ courte (41 questions, dont 8 nouvelles) | 41/41 (100 %), 0,7 s par question en moyenne |
+
+Le score dépend des places libres au moment du test et reste un contrôle par mots-clés : il détecte les régressions,
+il ne garantit pas qu'aucune réponse n'est maladroite.
 
 ## Tests
 

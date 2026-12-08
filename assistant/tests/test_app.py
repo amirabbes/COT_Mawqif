@@ -20,13 +20,20 @@ def test_rate_limit(monkeypatch):
     caller = app_module.Caller("u-rate", "x")
     app_module._calls.pop("u-rate", None)
     monkeypatch.setattr(app_module, "settings", app_module.settings.__class__(rate_limit=2))
-    app_module.check_rate(caller)
-    app_module.check_rate(caller)
+    for _ in range(2):
+        app_module.check_rate(caller)
+        app_module.record_call(caller)
     try:
         app_module.check_rate(caller)
         raise AssertionError("la 3e question aurait dû être refusée")
     except app_module.HTTPException as e:
         assert e.status_code == 429
+
+
+def test_admin_non_limite(monkeypatch):
+    admin = app_module.Caller("u-admin", "admin", 4)
+    monkeypatch.setattr(app_module, "settings", app_module.settings.__class__(rate_limit=0))
+    app_module.check_rate(admin)   # ne lève pas
 
 
 def test_cle_vide_retiree_de_l_environnement(monkeypatch):

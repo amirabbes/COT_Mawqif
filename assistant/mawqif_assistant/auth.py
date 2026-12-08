@@ -16,6 +16,12 @@ _HEADER = base64.urlsafe_b64encode(b'{"alg":"HS256","typ":"JWT"}').rstrip(b"=").
 class Caller:
     subject: str
     username: str
+    # Masque de rôles de l'IAM (Role.java) : DRIVER = 1, OPERATOR = 2, ADMIN = 4.
+    roles: int = 0
+
+    @property
+    def is_admin(self) -> bool:
+        return bool(self.roles & 4)
 
 
 def _b64decode(part: str) -> bytes:
@@ -38,6 +44,6 @@ def verify(token: str | None, secret: str, issuer: str, now: float | None = None
             return None
         if int(claims["exp"]) <= (now if now is not None else time.time()):
             return None
-        return Caller(str(claims["sub"]), str(claims.get("preferred_username", "")))
+        return Caller(str(claims["sub"]), str(claims.get("preferred_username", "")), int(claims.get("roles", 0)))
     except (ValueError, KeyError, TypeError):
         return None

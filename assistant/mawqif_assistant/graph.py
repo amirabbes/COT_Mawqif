@@ -44,9 +44,7 @@ Règles :
 
 # Mots qui signalent une question sur l'état actuel des places (accents ignorés).
 LIVE_WORDS = re.compile(r"\b(place|places|libre|libres|complet|complete|dispo|disponible|disponibles|disponibilite|"
-                        r"occupe|occupee|occupation|maintenant|actuellement|reste|restantes?|"
-                        # questions sur la barrière : l'état réel du parking évite d'inventer « complet »
-                        r"barriere|ouvert|ouverte|ouvre|refuse|refusee|bloque|bloquee|entrer|rentrer)\b")
+                        r"occupe|occupee|occupation|maintenant|actuellement|reste|restantes?)\b")
 
 # Salutations et remerciements : réponse fixe (un petit modèle répond n'importe quoi à « bonjour »).
 GREETING = re.compile(r"^\W*(bonjour|bonsoir|salut|hello|coucou|salam|aslema|hey)\b")
@@ -65,10 +63,13 @@ CAUSES = ["la plaque est illisible (sale, masquée ou abîmée)",
           "les places restantes sont gardées pour des réservations en cours"]
 
 
+def is_barrier_why(normalized_question: str) -> bool:
+    return bool(BARRIER_WHY.search(normalized_question) and WHY.search(normalized_question))
+
+
 def barrier_diagnostic(question: str, parkings: list[dict] | None) -> str | None:
     """« Pourquoi la barrière ne s'ouvre pas ? » : causes possibles, en écartant « complet » si des places sont libres."""
-    q = normalize(question)
-    if not (BARRIER_WHY.search(q) and WHY.search(q)):
+    if not is_barrier_why(normalize(question)):
         return None
     causes = list(CAUSES)
     if parkings:
@@ -226,7 +227,10 @@ def build_graph(settings: Settings, index: Index, llm: Llm | None, fetch: Callab
         return {"chunks": [c for c, _ in index.search(state["question"], settings.top_k)]}
 
     def needs_live(state: State) -> str:
-        return "disponibilites" if LIVE_WORDS.search(normalize(state["question"])) else "reponse"
+        q = normalize(state["question"])
+        # Places en direct : question sur les places, ou « pourquoi la barrière ne s'ouvre pas ? » (pour écarter
+        # « complet » quand il reste des places).
+        return "disponibilites" if LIVE_WORDS.search(q) or is_barrier_why(q) else "reponse"
 
     @tracing.observe(name="disponibilites", as_type="tool")
     def live_status(state: State) -> State:

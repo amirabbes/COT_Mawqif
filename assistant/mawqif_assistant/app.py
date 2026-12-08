@@ -69,12 +69,20 @@ def caller_of(authorization: str | None) -> Caller:
 
 
 def check_rate(caller: Caller) -> None:
+    """Refuse si le compte a déjà fait rédiger trop de réponses par le modèle dans la fenêtre glissante.
+    Les comptes ADMIN ne sont pas limités (évaluation : eval/evaluer.py --user admin)."""
+    if caller.is_admin:
+        return
     now, calls = time.monotonic(), _calls[caller.subject]
     while calls and now - calls[0] > settings.rate_window_seconds:
         calls.popleft()
     if len(calls) >= settings.rate_limit:
         raise HTTPException(429, "Trop de questions d'affilée : réessayez dans quelques minutes.")
-    calls.append(now)
+
+
+def record_call(caller: Caller) -> None:
+    """Seules les réponses rédigées par le modèle comptent : prix calculés, salutations... ne coûtent rien."""
+    _calls[caller.subject].append(time.monotonic())
 
 
 def clean_history(turns: list[Turn]) -> list[dict[str, str]]:
@@ -113,6 +121,8 @@ def ask(body: AskRequest, authorization: str | None = Header(default=None)):
         raise HTTPException(503, "L'assistant est momentanément indisponible.")
     finally:
         tracing.flush()
+    if state.get("mode") == "generated":
+        record_call(caller)
     chunks = [] if state.get("refused") else state.get("chunks", [])
     return AskResponse(answer=state["answer"],
                        sources=[Source(n=i, title=c.title) for i, c in enumerate(chunks, 1)],
