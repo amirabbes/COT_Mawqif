@@ -3,6 +3,7 @@ import { logout } from './api/client'
 import { Assistant } from './components/Assistant'
 import { AuthPanel } from './components/AuthPanel'
 import { Icon } from './components/Icon'
+import { Notifications } from './components/Notifications'
 import { ParkingCard } from './components/ParkingCard'
 import { ParkingLot } from './components/ParkingLot'
 import { ParkingMap } from './components/ParkingMap'
@@ -19,7 +20,7 @@ const LIVE_LABEL = { open: 'Temps réel', connecting: 'Connexion…', closed: 'H
 type Filter = 'all' | 'available'
 
 export default function App() {
-  const { parkings, slotEvents, loading, error, live } = useParkings()
+  const { parkings, slotEvents, loading, error, live, notificationSignal } = useParkings()
   const { session, me } = useSession()
   const loggedIn = session !== null
   const [selected, setSelected] = useState('')
@@ -30,6 +31,7 @@ export default function App() {
   const [locating, setLocating] = useState(false)
   const [geoError, setGeoError] = useState<string | null>(null)
   const [showMap, setShowMap] = useState(true)
+  const [unread, setUnread] = useState(0)
 
   useEffect(() => {
     const up = () => setOnline(true)
@@ -107,6 +109,12 @@ export default function App() {
             {LIVE_LABEL[live]}
           </span>
           {loggedIn ? (
+            <>
+            <button className="icon-btn bell" title="Notifications" aria-label={`Notifications${unread ? ` (${unread} non lues)` : ''}`}
+              onClick={() => document.getElementById('notifications')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
+              <Icon name="bell" size={18} />
+              {unread > 0 && <span className="bell-count">{unread > 9 ? '9+' : unread}</span>}
+            </button>
             <span className="user-chip">
               <span className="avatar">{me?.username.slice(0, 1) ?? '·'}</span>
               <span className="who">{me?.username ?? '…'}</span>
@@ -114,6 +122,7 @@ export default function App() {
                 <Icon name="logout" size={16} />
               </button>
             </span>
+            </>
           ) : (
             <button className="secondary small" onClick={() => document.getElementById('compte')?.scrollIntoView({ behavior: 'smooth' })}>
               <Icon name="user" size={16} /> Se connecter
@@ -220,6 +229,7 @@ export default function App() {
 
           <aside className="sidebar">
             <AuthPanel me={me} loggedIn={loggedIn} />
+            {loggedIn && <Notifications key={me?.id ?? 'anon'} ownerId={me?.id ?? null} signal={notificationSignal} onUnread={setUnread} />}
             <ReservationForm parkings={parkings} loggedIn={loggedIn} parkingId={selected} onParkingChange={setSelected} />
             {/* key : conversation effacée à la connexion / déconnexion */}
             <Assistant key={session?.accessToken ? 'in' : 'out'} loggedIn={loggedIn} />

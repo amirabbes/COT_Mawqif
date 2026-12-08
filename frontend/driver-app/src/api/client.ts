@@ -1,5 +1,5 @@
 import type {
-  AskResponse, AssistantTurn, Alert, Command, CreateReservationRequest, Identity, Me, Parking, Problem, Reservation, Slot, SlotState, Thing,
+  AskResponse, AssistantTurn, Alert, DriverNotification, Evidence, ExplainResponse, Command, CreateReservationRequest, Identity, Me, Parking, Problem, Reservation, Slot, SlotState, Thing,
   TokenResponse,
 } from './types'
 
@@ -168,6 +168,18 @@ async function request<T>(path: string, init: RequestInit = {}, base: string = A
   return (await response.json()) as T
 }
 
+/** Image protégée (photo de preuve) : téléchargée avec le jeton, affichée par une URL blob: locale. */
+async function requestImage(path: string): Promise<Evidence> {
+  const token = await getFreshAccessToken()
+  const response = await send(path, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+  if (!response.ok) throw await toError(response)
+  return {
+    url: URL.createObjectURL(await response.blob()),
+    sha256: response.headers.get('X-Evidence-SHA256'),
+    capturedAt: response.headers.get('X-Evidence-Captured-At'),
+  }
+}
+
 const enc = encodeURIComponent
 
 function query(params: Record<string, string | number | undefined>): string {
@@ -180,6 +192,15 @@ export const api = {
   /** Question à l'assistant (compte connecté obligatoire). */
   ask: (question: string, history: AssistantTurn[]) =>
     request<AskResponse>('/ask', { method: 'POST', body: JSON.stringify({ question, history }) }, ASSISTANT_URL),
+
+  /** Explication d'une notification par l'agent IA. */
+  explainNotification: (notificationId: string) =>
+    request<ExplainResponse>('/explain', { method: 'POST', body: JSON.stringify({ notificationId }) }, ASSISTANT_URL),
+
+  // Notifications de l'automobiliste connecté (seulement les siennes : voir NotificationManager.java)
+  listNotifications: (limit = 30) => request<DriverNotification[]>(`/notifications${query({ limit })}`),
+  markNotificationRead: (id: string) => request<DriverNotification>(`/notifications/${enc(id)}/read`, { method: 'POST' }),
+  notificationEvidence: (id: string) => requestImage(`/notifications/${enc(id)}/evidence`),
 
   health: () => request<{ status: 'UP' }>('/health'),
 

@@ -1,0 +1,22 @@
+{
+  "assistant-qa": {
+    "version": 1,
+    "sha256": "06159c54acec055bb8d05fe5d5c732ae395adb5540fb0fe954e7f67123932757",
+    "usage": "questions des automobilistes (règlement, tarifs, places)"
+  },
+  "explain-driver": {
+    "version": 2,
+    "sha256": "f413215bf006cde3651aa244cf0f9992e014b6923861a5b2dafc5cc607c71898",
+    "usage": "explication d'une notification à l'automobiliste"
+  },
+  "explain-operator": {
+    "version": 2,
+    "sha256": "f85d14c0007e7e65a0da8d841a7d65b59f5a46101e6bcad8efb65cc8be4e7766",
+    "usage": "explication d'une alerte à l'exploitant"
+  },
+  "report": {
+    "version": 1,
+    "sha256": "3f8ac04410e33f3898dc9506fd726f07ea3bcd432955b2ddce8dec9b350c85f5",
+    "usage": "synthèse du rapport d'exploitation"
+  }
+}

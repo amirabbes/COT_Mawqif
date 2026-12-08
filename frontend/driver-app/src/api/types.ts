@@ -115,6 +115,39 @@ export interface AssistantTurn {
   content: string
 }
 
+/** Notification adressée à l'automobiliste (mauvais stationnement, entrée refusée...) liée à sa plaque réservée. */
+export interface DriverNotification {
+  id: string
+  alertId: string
+  parkingId: string
+  type: 'wrong_parking' | 'plate_refused' | 'unauthorized_access' | string
+  title: string
+  message: string
+  plate: string | null
+  slot: number | null
+  /** Vrai si une photo horodatée est jointe (GET /notifications/{id}/evidence). */
+  evidence: boolean
+  createdAt: string
+  readAt: string | null
+}
+
+/** Photo de preuve : image + empreinte SHA-256 et heure de prise de vue renvoyées par l'API. */
+export interface Evidence {
+  url: string
+  sha256: string | null
+  capturedAt: string | null
+}
+
+/** Explication d'un incident par l'agent IA (POST /v1/explain). */
+export interface ExplainResponse {
+  explanation: string
+  /** Actions à suivre, écrites par le système (pas par le modèle). */
+  actions: string[]
+  sources: string[]
+  mode: 'generated' | 'computed'
+  promptVersion: number | null
+}
+
 export interface AskResponse {
   answer: string
   /** Sections du règlement fournies au modèle ; [n] dans la réponse renvoie à la source n. */
@@ -143,3 +176,5 @@ export type LiveMessage =
   | { type: 'thing_status'; data: Thing; ts: string }
   | { type: 'alert_created'; data: Alert; ts: string }
   | { type: 'command_ack'; data: Command; ts: string }
+  /** Signal seulement : le compte ownerId a une nouvelle notification (la PWA la recharge par GET /notifications). */
+  | { type: 'notification_created'; data: { ownerId: string }; ts: string }

@@ -11,6 +11,8 @@ interface ParkingsState {
   loading: boolean
   error: string | null
   live: LiveStatus
+  /** Dernier signal « nouvelle notification » (compte destinataire + compteur), pour recharger la liste. */
+  notificationSignal: { ownerId: string; n: number } | null
 }
 
 /** Liste des parkings (REST) mise à jour en direct (WebSocket "parking_updated" et "slot_updated"). */
@@ -20,6 +22,7 @@ export function useParkings(): ParkingsState {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [live, setLive] = useState<LiveStatus>('connecting')
+  const [notificationSignal, setNotificationSignal] = useState<{ ownerId: string; n: number } | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -39,6 +42,10 @@ export function useParkings(): ParkingsState {
     const stop = connectLive(
       'driver',
       (message) => {
+        if (message.type === 'notification_created') {
+          const ownerId = message.data.ownerId
+          setNotificationSignal((s) => ({ ownerId, n: (s?.n ?? 0) + 1 }))
+        }
         if (message.type === 'slot_updated') {
           const slot = message.data
           setSlotEvents((current) => ({ ...current, [slot.id]: slot }))
@@ -60,5 +67,5 @@ export function useParkings(): ParkingsState {
     }
   }, [])
 
-  return { parkings, slotEvents, loading, error, live }
+  return { parkings, slotEvents, loading, error, live, notificationSignal }
 }

@@ -1,5 +1,10 @@
 """
-Service HTTP de l'assistant : POST /v1/ask (compte connecté obligatoire), GET /v1/health.
+Service HTTP de l'assistant (compte connecté obligatoire) :
+- POST /v1/ask : question sur le règlement, les tarifs, les places ;
+- POST /v1/explain : explication d'une notification (automobiliste) ou d'une alerte (exploitant) ;
+- POST /v1/report : rapport d'exploitation (exploitant, administrateur) ;
+- GET /v1/health.
+L'assistant ne fait que lire : il n'ouvre pas la barrière, ne modifie ni réservation ni compte.
 Lancer en local :  uvicorn mawqif_assistant.app:app --port 8090
 """
 import time
@@ -10,10 +15,10 @@ from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from . import tracing
+from . import explain as explainer, mawqif_api, report as reporter, tracing
 from .auth import Caller, verify
 from .config import settings
-from .graph import build_graph, make_llm
+from .graph import Llm, LlmUnavailable, build_graph, make_llm
 from .knowledge import Index, load_chunks
 from .live import fetch_parkings
 
@@ -23,6 +28,7 @@ app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_me
 
 index = Index(load_chunks(settings.knowledge_dir))
 _graph = None
+_llm: list = []
 _calls: dict[str, deque[float]] = defaultdict(deque)
 
 
@@ -56,6 +62,24 @@ def graph():
     if _graph is None:  # créé au premier appel : le service démarre même sans clé d'API
         _graph = build_graph(settings, index, make_llm(settings), lambda: fetch_parkings(settings.api_url))
     return _graph
+
+
+def llm() -> Llm | None:
+    """Modèle partagé par /explain et /report ; une erreur du fournisseur devient LlmUnavailable (texte calculé)."""
+    if not _llm:
+        base = make_llm(settings)
+
+        def safe(system: str, messages: list) -> tuple[str, str]:
+            try:
+                return base(system, messages)
+            except (anthropic.AnthropicError, OSError) as e:
+                raise LlmUnavailable(str(e)) from e
+        _llm.append(safe if base is not None else None)
+    return _llm[0]
+
+
+def token_of(authorization: str | None) -> str:
+    return authorization[7:] if authorization and authorization.startswith("Bearer ") else ""
 
 
 def caller_of(authorization: str | None) -> Caller:
@@ -128,3 +152,74 @@ def ask(body: AskRequest, authorization: str | None = Header(default=None)):
                        sources=[Source(n=i, title=c.title) for i, c in enumerate(chunks, 1)],
                        usedLiveData=bool(state.get("live")),
                        mode=state.get("mode", "generated"))
+
+
+class ExplainRequest(BaseModel):
+    # L'un ou l'autre : une notification (automobiliste) ou une alerte (exploitant, administrateur).
+    notificationId: str | None = Field(default=None, max_length=64)
+    alertId: str | None = Field(default=None, max_length=64)
+
+
+class ExplainResponse(BaseModel):
+    explanation: str
+    actions: list[str]
+    sources: list[str]
+    mode: str
+    promptVersion: int | None
+
+
+class ReportRequest(BaseModel):
+    parkingId: str = Field(min_length=1, max_length=64)
+    hours: int = Field(default=24, ge=1, le=720)
+
+
+def api_get(path: str, authorization: str | None):
+    try:
+        return mawqif_api.get(settings.api_url, path, token_of(authorization))
+    except mawqif_api.ApiError as e:
+        raise HTTPException(e.status if e.status in (401, 403, 404) else 503, str(e)) from e
+
+
+@app.post("/v1/explain", response_model=ExplainResponse)
+def explain(body: ExplainRequest, authorization: str | None = Header(default=None)):
+    """L'incident est lu dans l'API avec le jeton de l'appelant : chacun n'obtient que ce qu'il a le droit de voir."""
+    caller = caller_of(authorization)
+    if bool(body.notificationId) == bool(body.alertId):
+        raise HTTPException(400, "Indiquez notificationId ou alertId.")
+    check_rate(caller)
+    if body.alertId:
+        item, audience = api_get(f"/alerts/{mawqif_api.quote(body.alertId)}", authorization), "operator"
+    else:
+        found = [n for n in api_get("/notifications?limit=100", authorization) if n.get("id") == body.notificationId]
+        if not found:
+            raise HTTPException(404, "Notification introuvable.")
+        item, audience = found[0], "driver"
+    try:
+        with tracing.trace("explication", user_id=caller.subject, tags=[audience, item.get("type", "")]):
+            result = explainer.explain(item, audience, index, llm())
+    finally:
+        tracing.flush()
+    if result["mode"] == "generated":
+        record_call(caller)
+    return ExplainResponse(**result)
+
+
+@app.post("/v1/report")
+def report(body: ReportRequest, authorization: str | None = Header(default=None)):
+    caller = caller_of(authorization)
+    if settings.auth_enabled and not caller.roles & 6:   # OPERATOR (2) ou ADMIN (4)
+        raise HTTPException(403, "Rapport réservé à l'exploitant et à l'administrateur.")
+    check_rate(caller)
+    pid = mawqif_api.quote(body.parkingId)
+    parking = api_get(f"/parkings/{pid}", authorization)
+    stats = api_get(f"/parkings/{pid}/stats?hours={body.hours}", authorization)
+    forecast = api_get(f"/parkings/{pid}/forecast?hours=4", authorization)
+    alerts = api_get(f"/alerts?parkingId={pid}&status=open&limit={reporter.ALERT_LIMIT}", authorization)
+    try:
+        with tracing.trace("rapport", user_id=caller.subject, tags=["rapport"]):
+            result = reporter.build(parking, stats, forecast, alerts, body.hours, llm())
+    finally:
+        tracing.flush()
+    if result["mode"] == "generated":
+        record_call(caller)
+    return result

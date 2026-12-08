@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api/client'
-import type { AlertType, Forecast, Stats } from '../api/types'
+import type { AlertType, Forecast, Report, Stats } from '../api/types'
 import { errorText, fmtDuration, fmtMoney } from '../format'
 import type { AdminData } from '../hooks/useAdminData'
 import { ForecastChart } from './ForecastChart'
@@ -41,6 +41,10 @@ export function Insights({ data }: { data: AdminData }) {
   const [stats, setStats] = useState<Stats | null>(null)
   const [forecast, setForecast] = useState<Forecast | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [report, setReport] = useState<Report | null>(null)
+  const [reporting, setReporting] = useState(false)
+  const [reportError, setReportError] = useState<string | null>(null)
+  const [copied, setCopied] = useState(false)
   const selected = parkingId ?? data.parkings[0]?.id ?? null
   // Dernier passage ou dernière alerte reçus : les chiffres sont recalculés juste après.
   const trigger = data.log.find((m) => m.type === 'visit_updated' || m.type === 'alert_created')?.ts
@@ -74,6 +78,38 @@ export function Insights({ data }: { data: AdminData }) {
         .join(' · ')
     : ''
   const next = forecast?.forecast[0]
+
+  async function makeReport() {
+    if (!selected) return
+    setReporting(true)
+    setReportError(null)
+    setCopied(false)
+    try {
+      setReport(await api.report(selected, hours))
+    } catch (e) {
+      setReportError(errorText(e))
+    } finally {
+      setReporting(false)
+    }
+  }
+
+  function download(r: Report) {
+    const url = URL.createObjectURL(new Blob([r.text], { type: 'text/plain;charset=utf-8' }))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `rapport-${selected}-${r.generatedAt.slice(0, 10)}.txt`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  async function copy(r: Report) {
+    try {
+      await navigator.clipboard.writeText(r.text)
+      setCopied(true)
+    } catch {
+      setReportError('Copie impossible : utilisez « Télécharger ».')
+    }
+  }
 
   return (
     <section className="panel fade-in">
@@ -121,6 +157,43 @@ export function Insights({ data }: { data: AdminData }) {
           </div>
         </div>
       )}
+
+      <div className="report stack" style={{ gap: 8 }}>
+        <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <strong>Rapport pour l'administrateur</strong>
+          <button className="secondary small" onClick={() => void makeReport()} disabled={reporting || !selected}>
+            <Icon name="activity" size={14} /> {reporting ? 'Rédaction…' : report ? 'Régénérer' : 'Rapport IA'}
+          </button>
+        </div>
+        {reportError && <div className="msg error"><Icon name="alert" /> {reportError}</div>}
+        {!report && !reportError && (
+          <div className="muted small">
+            Chiffres de la période choisie, synthèse rédigée par l'agent IA (contrôlée : aucun chiffre inventé) et points d'attention.
+          </div>
+        )}
+        {report && (
+          <div className="report-body fade-in">
+            <b>{report.title}</b>
+            <table className="report-figures">
+              <tbody>{report.figures.map((f) => <tr key={f.label}><th>{f.label}</th><td>{f.value}</td></tr>)}</tbody>
+            </table>
+            <div><b className="small">Synthèse</b><p>{report.synthesis}</p></div>
+            <div>
+              <b className="small">Points d'attention</b>
+              <ul>{report.attention.map((p) => <li key={p}>{p}</li>)}</ul>
+            </div>
+            <div className="row" style={{ gap: 8, justifyContent: 'space-between', flexWrap: 'wrap' }}>
+              <span className="muted small">
+                {report.mode === 'generated' ? `Synthèse rédigée par IA (prompt v${report.promptVersion ?? '?'})` : 'Synthèse calculée par le système'}
+              </span>
+              <span className="row" style={{ gap: 6 }}>
+                <button className="ghost small" onClick={() => void copy(report)}><Icon name="check" size={14} /> {copied ? 'Copié' : 'Copier'}</button>
+                <button className="ghost small" onClick={() => download(report)}><Icon name="arrow" size={14} /> Télécharger</button>
+              </span>
+            </div>
+          </div>
+        )}
+      </div>
     </section>
   )
 }

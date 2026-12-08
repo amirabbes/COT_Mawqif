@@ -44,3 +44,30 @@ def test_cle_vide_retiree_de_l_environnement(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "  ")
     importlib.reload(config)
     assert "ANTHROPIC_API_KEY" not in os.environ
+
+
+def test_explain_et_report(monkeypatch):
+    client = TestClient(app)
+    seen = []
+
+    def api(path, authorization):
+        seen.append((path, authorization))
+        if path.startswith("/notifications"):
+            return [{"id": "n1", "type": "plate_refused", "plate": "123 TUN 1", "message": "parking complet"}]
+        return {"/parkings/p1": {"id": "p1", "name": "Parking 1"}, "/alerts?parkingId=p1&status=open&limit=200": []}.get(
+            path, {"entries": 3, "incidents": {}})
+    monkeypatch.setattr(app_module, "api_get", api)
+    monkeypatch.setattr(app_module, "llm", lambda: None)
+    driver = app_module.Caller("d1", "driver", 1)
+    monkeypatch.setattr(app_module, "caller_of", lambda authorization: driver)
+
+    assert client.post("/v1/explain", json={}).status_code == 400
+    r = client.post("/v1/explain", json={"notificationId": "n1"}, headers={"Authorization": "Bearer t"})
+    assert r.status_code == 200 and "123 TUN 1" in r.json()["explanation"]
+    assert seen[0] == ("/notifications?limit=100", "Bearer t")          # jeton de l'appelant transmis
+    assert client.post("/v1/explain", json={"notificationId": "autre"}).status_code == 404
+
+    assert client.post("/v1/report", json={"parkingId": "p1"}).status_code == 403   # automobiliste
+    monkeypatch.setattr(app_module, "caller_of", lambda authorization: app_module.Caller("o1", "operator", 2))
+    r = client.post("/v1/report", json={"parkingId": "p1"})
+    assert r.status_code == 200 and r.json()["figures"][0] == {"label": "Entrées", "value": "3"}

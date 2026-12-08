@@ -83,7 +83,8 @@ sequenceDiagram
 | KPI : durée moyenne, rotation, incidents, recettes | ✅ | `Kpis` (testé avec JUnit), `GET /parkings/{id}/stats` sur 24 h, 7 ou 30 jours, panneau « Indicateurs » |
 | Prédiction de l'occupation | ✅ | `OccupancyForecast` : même heure les semaines ou jours précédents, mêlée à l'occupation actuelle, 4 h à l'avance |
 | Flux vidéo annoté | ⏳ | |
-| Preuve horodatée d'un mauvais stationnement | 🟡 | alerte horodatée, pas encore d'image |
+| Preuve horodatée d'un mauvais stationnement | ✅ | photo PNG/JPEG jointe au message MQTT (signature et taille vérifiées), conservée avec son empreinte SHA-256 et l'heure de prise de vue ; visible par l'exploitant (onglet Alertes) et par l'automobiliste concerné |
+| Alerte à l'automobiliste | ✅ | notification créée quand une alerte porte la plaque d'une de ses réservations, signalée en direct (cloche de la PWA), photo jointe ; `NotificationManager` |
 | Journal d'audit | ✅ | commandes de barrière tracées, journal des événements, journal des passages (`/visits`) |
 | 2 PWA installables, consultables hors connexion | ✅ | `vite-plugin-pwa`, bandeau hors connexion |
 
@@ -104,7 +105,7 @@ sequenceDiagram
 | CoAP / DTLS 1.2 | ⏳ | |
 | mTLS avec certificats X.509 | ⏳ | une autorité de certification de test existe, utilisée pour le TLS du broker |
 | Raspberry Pi, caméras, vision, lecture de plaque | ⏳ | remplacés pour l'instant par le simulateur (`simulator/`) |
-| Assistant IA (RAG, LangGraph) | ✅ | `assistant/` : règlement indexé (BM25), graphe LangGraph, modèle local gratuit (Ollama, `llama3.2:3b`) ou Claude, repli sans modèle ; panneau « Assistant » de la PWA automobiliste ; lecture seule, compte connecté obligatoire |
+| Assistant IA (RAG, LangGraph) | ✅ | `assistant/` : règlement indexé (BM25), graphe LangGraph, modèle local gratuit (Ollama, `llama3.2:3b`) ou Claude, repli sans modèle ; lecture seule, compte connecté obligatoire. Répond aux questions (panneau « Assistant »), explique les incidents (bouton « Expliquer » des notifications et des alertes), rédige le rapport de l'administrateur (« Rapport IA » du panneau Indicateurs) ; chiffres et actions calculés par le code, texte du modèle contrôlé |
 | LLMOps Langfuse | 🟡 | traces de chaque question si les clés Langfuse sont définies (facultatif, désactivé par défaut) |
 
 ### Choix différents du cahier des charges

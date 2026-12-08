@@ -1,6 +1,6 @@
 import type {
-  Alert, BlacklistEntry, Command, CreateReservationRequest, Forecast, Identity, Me, Parking, Problem, Reservation, Slot, SlotState, Stats,
-  Thing, TokenResponse, Visit, VisitStatus,
+  Alert, BlacklistEntry, Command, CreateReservationRequest, Evidence, ExplainResponse, Forecast, Identity, Me, Parking, Problem, Reservation, Slot, SlotState, Stats,
+  Report, Thing, TokenResponse, Visit, VisitStatus,
 } from './types'
 
 // Deux services : l'API (api-1.0.war) et l'IAM (iam-1.0.war : connexion, comptes, /auth/me).
@@ -16,6 +16,8 @@ const PREFIX = trim(import.meta.env.VITE_API_PREFIX ?? '/api')
 export const API_URL = `${BASE}${PREFIX}/v1`
 export const WS_URL = `${BASE.replace(/^http/, 'ws')}${PREFIX}/ws`
 export const IAM_URL = `${trim(import.meta.env.VITE_IAM_URL ?? DEFAULT_BASE)}${trim(import.meta.env.VITE_IAM_PREFIX ?? '/iam')}/v1`
+// Agent IA (service Python séparé, port 8090). VITE_ASSISTANT_URL = adresse complète sans /v1.
+export const ASSISTANT_URL = `${trim(import.meta.env.VITE_ASSISTANT_URL ?? `${location.protocol}//${location.hostname}:8090`)}/v1`
 
 /** Client OAuth de cette application (voir IamSeed côté backend). */
 export const CLIENT_ID = 'admin-app'
@@ -166,6 +168,18 @@ async function request<T>(path: string, init: RequestInit = {}, base: string = A
   return (await response.json()) as T
 }
 
+/** Image protégée (photo de preuve) : téléchargée avec le jeton, affichée par une URL blob: locale. */
+async function requestImage(path: string): Promise<Evidence> {
+  const token = await getFreshAccessToken()
+  const response = await send(path, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+  if (!response.ok) throw await toError(response)
+  return {
+    url: URL.createObjectURL(await response.blob()),
+    sha256: response.headers.get('X-Evidence-SHA256'),
+    capturedAt: response.headers.get('X-Evidence-Captured-At'),
+  }
+}
+
 const enc = encodeURIComponent
 
 function query(params: Record<string, string | number | undefined>): string {
@@ -213,6 +227,14 @@ export const api = {
 
   listAlerts: (filter: { parkingId?: string; status?: 'open' | 'acknowledged'; limit?: number } = {}) =>
     request<Alert[]>(`/alerts${query(filter)}`),
+  alertEvidence: (alertId: string) => requestImage(`/alerts/${enc(alertId)}/evidence`),
+
+  // Agent IA : il lit l'API avec le jeton de l'exploitant et ne fait aucune action.
+  explainAlert: (alertId: string) =>
+    request<ExplainResponse>('/explain', { method: 'POST', body: JSON.stringify({ alertId }) }, ASSISTANT_URL),
+  report: (parkingId: string, hours: number) =>
+    request<Report>('/report', { method: 'POST', body: JSON.stringify({ parkingId, hours }) }, ASSISTANT_URL),
+
   acknowledgeAlert: (alertId: string) =>
     request<Alert>(`/alerts/${enc(alertId)}/acknowledge`, { method: 'POST' }),
 

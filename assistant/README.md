@@ -1,8 +1,18 @@
 # Assistant IA Mawqif
 
-Service Python qui répond aux automobilistes en langage naturel : tarifs, entrée sans ticket, refus d'entrée,
-réservations, places libres en direct. Il **ne fait aucune action** : il n'ouvre pas la barrière et ne modifie ni
-réservation ni compte. La barrière reste commandée uniquement par le backend (commandes signées).
+Agent IA de Mawqif (cahier des charges, 3.4). Il :
+
+1. **répond aux questions** des automobilistes : tarifs, entrée sans ticket, refus d'entrée, réservations, places
+   libres en direct (`POST /v1/ask`) ;
+2. **explique les incidents** : à l'automobiliste, la notification qu'il a reçue (mauvais stationnement avec photo,
+   entrée refusée…) ; à l'exploitant, une alerte (`POST /v1/explain`) ;
+3. **notifie les automobilistes** : le backend crée la notification au moment de l'alerte (plaque d'une réservation
+   du compte) et la signale en direct ; l'agent l'explique à la demande, avec les actions à suivre ;
+4. **rédige les rapports** destinés à l'administrateur (`POST /v1/report`).
+
+Il **ne fait aucune action** : il n'ouvre pas la barrière et ne modifie ni réservation ni compte. Il lit l'API avec
+le jeton de la personne connectée (GET seulement), donc ne voit que ce qu'elle a le droit de voir. La barrière reste
+commandée uniquement par le backend (commandes signées).
 
 ## Fonctionnement
 
@@ -32,6 +42,27 @@ question ─► recherche (RAG) ─► places en direct ? ─► réponse (LLM) 
   Le règlement et les disponibilités sont passés au modèle comme documentation, pas comme instructions.
 - **LLMOps** (facultatif) : chaque question est tracée dans Langfuse si `LANGFUSE_PUBLIC_KEY` et
   `LANGFUSE_SECRET_KEY` sont définies.
+
+### Explications d'incidents et rapports
+
+| | Automobiliste (notification) | Exploitant (alerte) | Rapport (exploitant, administrateur) |
+|---|---|---|---|
+| Faits lus dans l'API | `GET /notifications` (les siennes) | `GET /alerts/{id}` | `GET /parkings/{id}`, `/stats`, `/forecast`, `/alerts?status=open` |
+| Rédigé par le modèle | explication (prompt `explain-driver`) | explication (prompt `explain-operator`) | synthèse (prompt `report`) |
+| Écrit par le code | actions à suivre | actions à suivre | chiffres clés, points d'attention |
+| Contrôle | tout nombre absent des faits → texte calculé | idem | idem |
+
+Le modèle ne fait que rédiger : les chiffres, heures et actions viennent du code. Si sa réponse contient un nombre
+absent des faits fournis (une heure, un montant, un pourcentage inventés), elle est remplacée par le texte calculé
+(`mode: "computed"`). Heures affichées en heure de Tunis (UTC+1).
+
+### Prompts versionnés
+
+Les prompts sont des fichiers de `prompts/` (`assistant-qa`, `explain-driver`, `explain-operator`, `report`), avec
+leur version et leur empreinte SHA-256 dans `prompts/versions.json`. Un test (`tests/test_prompts.py`) échoue si un
+prompt est modifié sans incrémenter sa version. Chaque réponse indique la version utilisée (`promptVersion`), et
+chaque génération tracée dans Langfuse est rattachée au prompt et à sa version. Si Langfuse est configuré, le prompt
+d'étiquette `production` y est lu (mise à jour sans redéploiement), sinon le fichier local est utilisé.
 
 **Le règlement doit suivre le code** : toute modification d'une règle dans `AccessRules`, `AccessManager` ou
 `ReservationManager` doit être reportée dans `knowledge/reglement.md`.
@@ -67,8 +98,11 @@ grand (`ASSISTANT_MODEL=llama3.1:8b` après `ollama pull llama3.1:8b`, ~8 Go de 
 |---|---|
 | `GET /v1/health` | `{"status":"UP","provider":"ollama","model":"llama3.2:3b","sections":16,"tracing":false}` |
 | `POST /v1/ask` | corps `{"question": "...", "history": [{"role":"user","content":"..."}, ...]}` (2 à 1000 caractères, 8 échanges au plus) → `{"answer","sources":[{"n","title"}],"usedLiveData","mode"}` |
+| `POST /v1/explain` | corps `{"notificationId": "..."}` (automobiliste) ou `{"alertId": "..."}` (exploitant) → `{"explanation","actions":[...],"sources":[...],"mode","promptVersion"}` |
+| `POST /v1/report` | corps `{"parkingId": "...", "hours": 24}` (1 à 720), rôle OPERATOR ou ADMIN → `{"title","period","generatedAt","figures":[{"label","value"}],"synthesis","attention":[...],"mode","promptVersion","text"}` |
 
-Erreurs : `401` sans jeton valide, `429` trop de questions (20 réponses rédigées par le modèle par compte et par
+Erreurs : `401` sans jeton valide, `403` rapport demandé par un automobiliste, `404` notification ou alerte
+introuvable (ou d'un autre compte), `429` trop de questions (20 réponses rédigées par le modèle par compte et par
 10 minutes ; les réponses calculées ne comptent pas, les comptes ADMIN ne sont pas limités), `503` modèle Claude non
 configuré ou indisponible.
 
@@ -114,4 +148,4 @@ il ne garantit pas qu'aucune réponse n'est maladroite.
 ## Tests
 
 `python -m pytest -q` (dans `assistant/`) : index BM25, vérification des jetons, graphe avec un faux modèle (Ollama
-et repli), API. Aucun modèle n'est appelé pendant les tests (exécutés aussi dans la CI).
+et repli), explications et rapports (texte du modèle gardé ou remplacé), versions des prompts, API. Aucun modèle n'est appelé pendant les tests (exécutés aussi dans la CI).

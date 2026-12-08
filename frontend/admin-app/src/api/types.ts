@@ -49,6 +49,40 @@ export interface Alert {
   message: string | null
   createdAt: string
   acknowledgedAt: string | null
+  /** Photo de preuve (mauvais stationnement) : empreinte SHA-256 et heure de prise de vue, sinon null. */
+  evidenceSha256?: string | null
+  evidenceCapturedAt?: string | null
+}
+
+/** Photo de preuve téléchargée avec le jeton, affichée par une URL blob: locale. */
+export interface Evidence {
+  url: string
+  sha256: string | null
+  capturedAt: string | null
+}
+
+/** Explication d'une alerte par l'agent IA (POST /v1/explain). */
+export interface ExplainResponse {
+  explanation: string
+  /** Actions à suivre, écrites par le système (pas par le modèle). */
+  actions: string[]
+  sources: string[]
+  mode: 'generated' | 'computed'
+  promptVersion: number | null
+}
+
+/** Rapport d'exploitation (POST /v1/report) : chiffres recopiés du backend, synthèse rédigée par l'IA et contrôlée. */
+export interface Report {
+  title: string
+  period: string
+  generatedAt: string
+  figures: { label: string; value: string }[]
+  synthesis: string
+  attention: string[]
+  mode: 'generated' | 'computed'
+  promptVersion: number | null
+  /** Rapport complet en texte (copier, télécharger). */
+  text: string
 }
 
 export interface Command {

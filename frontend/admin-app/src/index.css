@@ -412,3 +412,17 @@ th { color: var(--muted); font-weight: 600; font-size: 0.76rem; text-transform: 
 .spark.forecast { height: 170px; }
 .chart-tip { position: absolute; transform: translate(-50%, -100%); pointer-events: none; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow-sm); padding: 6px 10px; font-size: 0.78rem; white-space: nowrap; display: flex; flex-direction: column; gap: 2px; }
 .chart-tip span { color: var(--muted); }
+
+/* ---------- Preuves, explications et rapport de l'agent IA ---------- */
+.alert-item { align-items: flex-start; }
+.alert-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.alert-detail { display: grid; gap: 10px; margin-top: 10px; max-width: 560px; }
+.evidence { margin: 0; display: grid; gap: 4px; }
+.evidence img { width: 100%; border-radius: var(--radius-sm); border: 1px solid var(--line); image-rendering: pixelated; }
+.explain, .report-body { display: grid; gap: 6px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--brand-soft); font-size: 0.9rem; }
+.explain ul, .report-body ul { margin: 0; padding-left: 18px; }
+.report-body p { margin: 4px 0 0; }
+.report { border-top: 1px solid var(--line); padding-top: 12px; }
+.report-figures { border-collapse: collapse; font-size: 0.85rem; }
+.report-figures th { text-align: left; font-weight: 500; color: var(--muted); padding: 2px 16px 2px 0; }
+.report-figures td { font-variant-numeric: tabular-nums; }
