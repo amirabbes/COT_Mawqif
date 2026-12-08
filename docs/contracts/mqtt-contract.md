@@ -22,6 +22,8 @@ Vérification automatique : `python simulator/check_contract.py`.
 | `things/<thingId>/ack` | objet → backend | la barrière | 1 | non | `ack` |
 
 Types d'alerte : `parking_full`, `wrong_parking`, `plate_refused`, `thing_offline`.
+Le backend lève aussi `unauthorized_access` (liste noire, plaque déjà à l'intérieur) : elle est enregistrée et diffusée
+par WebSocket, mais jamais publiée sur MQTT (le backend recevrait sa propre alerte).
 
 Abonnements du backend : `things/+/status`, `things/+/datum`, `things/+/ack`, `alerts/+/+`.
 Abonnements de la barrière : `things/barriere/cmd`.

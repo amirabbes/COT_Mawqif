@@ -20,6 +20,7 @@ import java.util.logging.Logger;
 @ApplicationScoped
 public class AlertManager {
     private static final Logger LOG = Logger.getLogger(AlertManager.class.getName());
+    /** Types acceptés sur MQTT. "unauthorized_access" est levée seulement par le backend (AccessManager). */
     private static final Set<String> TYPES = Set.of("parking_full", "wrong_parking", "plate_refused", "thing_offline");
 
     @Inject

@@ -2,9 +2,11 @@ package tn.supcom.cot.api.boundaries;
 
 import tn.supcom.cot.api.entities.Alert;
 import tn.supcom.cot.api.entities.BarrierCommand;
+import tn.supcom.cot.api.entities.BlacklistEntry;
 import tn.supcom.cot.api.entities.Parking;
 import tn.supcom.cot.api.entities.ParkingSlot;
 import tn.supcom.cot.api.entities.Thing;
+import tn.supcom.cot.api.entities.Visit;
 
 import java.time.Instant;
 
@@ -48,6 +50,22 @@ public final class Dtos {
             return new CommandDto(c.getId(), c.getThingId(), c.getCommand(), c.getStatus(), c.getIssuedAt(), c.getExpiresAt());
         }
     }
+
+    public record VisitDto(String id, String parkingId, String plate, String status, String decision, String message,
+                           String reservationId, Instant entryAt, Instant exitAt, Long durationSeconds, Double amount) {
+        public static VisitDto from(Visit v) {
+            return new VisitDto(v.getId(), v.getParkingId(), v.getPlate(), v.getStatus(), v.getDecision(), v.getMessage(),
+                    v.getReservationId(), v.getEntryAt(), v.getExitAt(), v.getDurationSeconds(), v.getAmount());
+        }
+    }
+
+    public record BlacklistEntryDto(String plate, String reason, String addedBy, Instant createdAt) {
+        public static BlacklistEntryDto from(BlacklistEntry e) {
+            return new BlacklistEntryDto(e.getPlate(), e.getReason(), e.getAddedBy(), e.getCreatedAt());
+        }
+    }
+
+    public record AddBlacklistRequest(String plate, String reason) {}
 
     public record OpenBarrierRequest(String reason) {}
 

@@ -5,7 +5,7 @@
 export type SlotState = 'free' | 'occupied' | 'reserved'
 export type ThingState = 'online' | 'offline'
 export type ThingType = 'camera' | 'distance_sensor' | 'barrier' | 'gateway'
-export type AlertType = 'parking_full' | 'wrong_parking' | 'plate_refused' | 'thing_offline'
+export type AlertType = 'parking_full' | 'wrong_parking' | 'plate_refused' | 'thing_offline' | 'unauthorized_access'
 export type AlertStatus = 'open' | 'acknowledged'
 export type BarrierState = 'open' | 'closed' | 'unknown'
 export type CommandStatus = 'sent' | 'executed' | 'rejected' | 'expired'
@@ -116,6 +116,24 @@ export interface Problem {
   instance?: string
 }
 
+export type VisitStatus = 'inside' | 'exited' | 'refused'
+
+/** Passage d'un véhicule : décision d'accès à l'entrée, puis durée et montant à la sortie. */
+export interface Visit {
+  id: string
+  parkingId: string
+  plate: string
+  status: VisitStatus
+  decision: string
+  message: string | null
+  reservationId: string | null
+  entryAt: string | null
+  exitAt: string | null
+  durationSeconds: number | null
+  /** Montant en dinars (TND). */
+  amount: number | null
+}
+
 // ---------- WebSocket (voir docs/contracts/README.md) ----------
 
 export type LiveView = 'driver' | 'admin'
@@ -126,3 +144,4 @@ export type LiveMessage =
   | { type: 'thing_status'; data: Thing; ts: string }
   | { type: 'alert_created'; data: Alert; ts: string }
   | { type: 'command_ack'; data: Command; ts: string }
+  | { type: 'visit_updated'; data: Visit; ts: string }

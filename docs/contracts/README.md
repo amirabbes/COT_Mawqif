@@ -37,6 +37,7 @@ Authentification : la vue `driver` est publique ; la vue `admin` exige un jeton 
 | `things/<id>/status` | `Thing.state`, `Thing.lastSeen` | `thing_status` |
 | `datum` `slot_state` | `ParkingSlot.state`, compteurs du `Parking` | `slot_updated`, `parking_updated` |
 | `datum` `barrier_state` | `Parking.barrierState` | `parking_updated` |
-| `datum` `vehicle_entered` / `vehicle_exited` | journal `Datum` (décision d'accès : semaine suivante) | — |
+| `datum` `vehicle_entered` | journal `Datum`, décision d'accès → `Visit` (`inside` ou `refused`), commande d'ouverture ou `Alert` | `visit_updated` (admin), `command_ack`, `alert_created` |
+| `datum` `vehicle_exited` | journal `Datum`, `Visit` → `exited` (durée, montant), commande d'ouverture | `visit_updated` (admin), `command_ack` |
 | `alerts/<parking>/<type>` | nouvelle `Alert` | `alert_created` |
 | `things/<barrière>/ack` | `BarrierCommand.status` | `command_ack` |

@@ -10,6 +10,7 @@ const TYPE_BADGE: Record<LiveMessage['type'], string> = {
   thing_status: '',
   alert_created: 'bad',
   command_ack: 'warn',
+  visit_updated: 'info',
 }
 
 /** Flux brut des messages WebSocket : pratique pour vérifier que le simulateur et le backend communiquent. */

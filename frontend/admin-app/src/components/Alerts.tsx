@@ -11,6 +11,7 @@ const TYPE: Record<AlertType, { label: string; icon: IconName; tone: 'warn' | 'b
   wrong_parking: { label: 'Mauvais stationnement', icon: 'pin', tone: 'warn' },
   plate_refused: { label: 'Plaque refusée', icon: 'camera', tone: 'bad' },
   thing_offline: { label: 'Objet hors ligne', icon: 'cpu', tone: 'bad' },
+  unauthorized_access: { label: 'Accès non autorisé', icon: 'shield', tone: 'bad' },
 }
 
 type Filter = 'open' | 'acknowledged' | 'all'

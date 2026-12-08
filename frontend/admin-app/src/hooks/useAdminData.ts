@@ -16,6 +16,7 @@ const ALERT_LABEL: Record<string, string> = {
   wrong_parking: 'Mauvais stationnement',
   plate_refused: 'Plaque refusée',
   thing_offline: 'Objet hors ligne',
+  unauthorized_access: 'Accès non autorisé',
 }
 
 const rateOf = (list: Parking[]) => {

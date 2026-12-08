@@ -18,6 +18,7 @@ const ALERT_LABEL: Record<string, string> = {
   wrong_parking: 'Mauvais stationnement',
   plate_refused: 'Plaque refusée',
   thing_offline: 'Objet hors ligne',
+  unauthorized_access: 'Accès non autorisé',
 }
 
 function describe(m: LiveMessage, i: number, nameOf: (id: string) => string): Item | null {
@@ -38,6 +39,15 @@ function describe(m: LiveMessage, i: number, nameOf: (id: string) => string): It
       return { key, ts: m.ts, icon: 'shield', tone: m.data.status === 'executed' ? 'ok' : m.data.status === 'sent' ? 'info' : 'bad',
         text: m.data.status === 'executed' ? 'Barrière ouverte (commande exécutée)' : m.data.status === 'sent' ? 'Commande de barrière envoyée' : 'Commande de barrière refusée',
         sub: m.data.thingId }
+    case 'visit_updated': {
+      const v = m.data
+      const where = [v.plate, nameOf(v.parkingId)].join(' · ')
+      if (v.status === 'inside') return { key, ts: m.ts, icon: 'unlock', tone: 'ok', text: `Entrée autorisée (${v.message ?? v.decision})`, sub: where }
+      if (v.status === 'refused') return { key, ts: m.ts, icon: 'lock', tone: 'bad', text: `Entrée refusée (${v.message ?? v.decision})`, sub: where }
+      const parts = [where, v.durationSeconds !== null ? `${Math.round(v.durationSeconds / 60)} min` : null,
+        v.amount !== null ? `${v.amount.toFixed(3)} TND` : null]
+      return { key, ts: m.ts, icon: 'arrow', tone: 'info', text: 'Sortie', sub: parts.filter(Boolean).join(' · ') }
+    }
     case 'thing_status':
       // Les objets envoient un signe de vie à chaque mesure : on ne montre que les pertes de connexion.
       return m.data.state === 'offline'

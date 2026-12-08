@@ -34,6 +34,8 @@ public class ThingManager {
     private AlertManager alertManager;
     @Inject
     private WebSocketManager webSocketManager;
+    @Inject
+    private AccessManager accessManager;
 
     public List<Thing> list(String parkingId, String state) {
         return thingRepository.findAll().stream()
@@ -88,7 +90,10 @@ public class ThingManager {
             case Topics.EVENT_SLOT_STATE -> parkingManager.applySlotState(
                     parkingId, json.getInt("slot"), json.getString("state"), json.getString("plate", null));
             case Topics.EVENT_BARRIER_STATE -> parkingManager.applyBarrierState(parkingId, json.getString("state"));
-            // vehicle_entered / vehicle_exited : règles d'accès à venir (semaine suivante) ; pour l'instant journalisés.
+            case Topics.EVENT_VEHICLE_ENTERED -> accessManager.onVehicleEntered(
+                    parkingId, json.getString("plate", null), json.getString("ts", null));
+            case Topics.EVENT_VEHICLE_EXITED -> accessManager.onVehicleExited(
+                    parkingId, json.getString("plate", null), json.getString("ts", null));
             default -> { }
         }
     }

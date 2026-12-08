@@ -5,7 +5,7 @@
 export type SlotState = 'free' | 'occupied' | 'reserved'
 export type ThingState = 'online' | 'offline'
 export type ThingType = 'camera' | 'distance_sensor' | 'barrier' | 'gateway'
-export type AlertType = 'parking_full' | 'wrong_parking' | 'plate_refused' | 'thing_offline'
+export type AlertType = 'parking_full' | 'wrong_parking' | 'plate_refused' | 'thing_offline' | 'unauthorized_access'
 export type AlertStatus = 'open' | 'acknowledged'
 export type BarrierState = 'open' | 'closed' | 'unknown'
 export type CommandStatus = 'sent' | 'executed' | 'rejected' | 'expired'

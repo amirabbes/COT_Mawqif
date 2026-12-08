@@ -73,18 +73,18 @@ sequenceDiagram
 | État de la barrière, compteur | ✅ | plan animé, compteur de places libres |
 | Commande manuelle de la barrière | ✅ | REST → commande signée HMAC-SHA256 → MQTT → accusé ; rôle OPERATOR |
 | Alertes : parking complet, plaque refusée, mauvaise place, objet hors ligne | ✅ | `AlertManager` ; « objet hors ligne » levée automatiquement (Last Will MQTT) |
-| Alerte « tentative d'accès non autorisée » | ⏳ | |
-| Décision d'accès automatique (capacité, réservation, liste noire) | ⏳ | événements `vehicle_entered` reçus et journalisés, règles à écrire |
-| Sortie : relecture de plaque, calcul de la durée | 🟡 | événement `vehicle_exited` reçu, durée non calculée |
+| Alerte « tentative d'accès non autorisée » | ✅ | `unauthorized_access` : plaque sur liste noire ou déjà à l'intérieur (plaque clonée) |
+| Décision d'accès automatique (capacité, réservation, liste noire) | ✅ | `AccessManager` + `AccessRules` (testées avec JUnit) : ouverture signée ou refus avec alerte ; liste noire via `/blacklist` |
+| Sortie : relecture de plaque, calcul de la durée | ✅ | durée et montant (heure commencée, 15 min gratuites), ouverture de la barrière |
 | Réservation | ✅ | création, consultation, annulation (automobiliste et exploitant) |
 | Parkings avec places libres, itinéraire | 🟡 | liste des parkings et lien d'itinéraire, pas de carte |
-| Entrée sans ticket | ⏳ | dépend de la décision d'accès automatique |
+| Entrée sans ticket | ✅ | plaque reconnue → réservation consommée (dès 15 min avant le début) → ouverture |
 | KPI : taux d'occupation | 🟡 | courbe `OccupancyChart.tsx` |
 | KPI : durée moyenne, rotation, incidents, recettes | ⏳ | |
 | Prédiction de l'occupation | ⏳ | |
 | Flux vidéo annoté | ⏳ | |
 | Preuve horodatée d'un mauvais stationnement | 🟡 | alerte horodatée, pas encore d'image |
-| Journal d'audit | ✅ | commandes de barrière tracées, journal des événements |
+| Journal d'audit | ✅ | commandes de barrière tracées, journal des événements, journal des passages (`/visits`) |
 | 2 PWA installables, consultables hors connexion | ✅ | `vite-plugin-pwa`, bandeau hors connexion |
 
 ### Technologies et sécurité

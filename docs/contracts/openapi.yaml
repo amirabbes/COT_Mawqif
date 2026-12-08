@@ -29,6 +29,7 @@ tags:
   - name: things
   - name: alerts
   - name: reservations
+  - name: access
   - name: system
 security:
   - bearerAuth: []
@@ -361,6 +362,87 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
+  /visits:
+    get:
+      tags: [access]
+      summary: Journal des passages (plus récents d'abord)
+      description: |
+        Rôle `operator`. Chaque plaque lue à l'entrée (`vehicle_entered`) donne un passage :
+        `inside` si l'accès est accordé (commande signée d'ouverture), `refused` sinon (alerte levée).
+        À la sortie (`vehicle_exited`) le passage passe à `exited` avec la durée et le montant.
+        Règles, dans l'ordre : plaque illisible → refus ; même plaque lue il y a moins de 30 s → ignorée ;
+        liste noire ou plaque déjà à l'intérieur → refus + alerte `unauthorized_access` ;
+        réservation en cours (dès 15 min avant le début) → accès ; place libre non réservée → accès ;
+        sinon refus + alerte `plate_refused`.
+      parameters:
+        - name: parkingId
+          in: query
+          schema: { type: string }
+        - name: status
+          in: query
+          schema: { $ref: "#/components/schemas/VisitStatus" }
+        - name: plate
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+      responses:
+        "200":
+          description: Les passages
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Visit" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+  /blacklist:
+    get:
+      tags: [access]
+      summary: Liste noire des plaques
+      description: Rôle `operator`. Une plaque listée est refusée à l'entrée de tous les parkings.
+      responses:
+        "200":
+          description: Plaques interdites
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/BlacklistEntry" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+    post:
+      tags: [access]
+      summary: Ajouter une plaque à la liste noire
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AddBlacklistRequest" }
+      responses:
+        "201":
+          description: Plaque ajoutée
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BlacklistEntry" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /blacklist/{plate}:
+    delete:
+      tags: [access]
+      summary: Retirer une plaque de la liste noire
+      parameters:
+        - name: plate
+          in: path
+          required: true
+          description: Plaque encodée dans l'URL (espace = `%20`).
+          schema: { type: string, examples: ["123 TUN 4567"] }
+      responses:
+        "204": { description: Retirée }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
 components:
   securitySchemes:
     bearerAuth:
@@ -445,7 +527,8 @@ components:
       enum: [camera, distance_sensor, barrier, gateway]
     AlertType:
       type: string
-      enum: [parking_full, wrong_parking, plate_refused, thing_offline]
+      enum: [parking_full, wrong_parking, plate_refused, thing_offline, unauthorized_access]
+      description: "`unauthorized_access` est levée par le backend seul (liste noire, plaque déjà à l'intérieur)."
     AlertStatus:
       type: string
       enum: [open, acknowledged]
@@ -499,6 +582,43 @@ components:
         message: { type: [string, "null"] }
         createdAt: { type: string, format: date-time }
         acknowledgedAt: { type: [string, "null"], format: date-time }
+    VisitStatus:
+      type: string
+      enum: [inside, exited, refused]
+    Visit:
+      type: object
+      required: [id, parkingId, plate, status, decision]
+      properties:
+        id: { type: string }
+        parkingId: { type: string }
+        plate: { type: string }
+        status: { $ref: "#/components/schemas/VisitStatus" }
+        decision:
+          type: string
+          description: Règle appliquée.
+          enum: [free_slot, reservation, parking_full, blacklisted, already_inside, invalid_plate, exit_without_entry]
+        message: { type: [string, "null"] }
+        reservationId: { type: [string, "null"] }
+        entryAt: { type: [string, "null"], format: date-time }
+        exitAt: { type: [string, "null"], format: date-time }
+        durationSeconds: { type: [integer, "null"], minimum: 0 }
+        amount:
+          type: [number, "null"]
+          description: Montant en dinars (TND) ; chaque heure commencée après la période gratuite.
+    BlacklistEntry:
+      type: object
+      required: [plate, reason]
+      properties:
+        plate: { type: string, examples: ["123 TUN 4567"] }
+        reason: { type: string }
+        addedBy: { type: [string, "null"] }
+        createdAt: { type: [string, "null"], format: date-time }
+    AddBlacklistRequest:
+      type: object
+      required: [plate, reason]
+      properties:
+        plate: { type: string }
+        reason: { type: string, minLength: 3, maxLength: 200 }
     OpenBarrierRequest:
       type: object
       required: [reason]

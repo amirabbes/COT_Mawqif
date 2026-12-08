@@ -37,6 +37,7 @@ Ce document est un livrable obligatoire devant être complété et mis à jour �
 | Plan du parking en temps réel (`ParkingLot.tsx`) | Claude (Claude Code) | Plan vu du dessus : places, voitures animées, places réservées, barrière animée selon son état ; affichage des plaques côté exploitant uniquement. |
 | Notifications, fil d'activité et courbe d'occupation | Claude (Claude Code) | `toast.ts` / `Toasts.tsx` (notifications), `LiveFeed.tsx` (traduction des messages WebSocket en phrases), `OccupancyChart.tsx` (courbe SVG du taux d'occupation), `useSlots.ts`, bandeau hors ligne et lien d'itinéraire. |
 | Simulateur : réponse aux commandes de barrière | Claude (Claude Code) | Ajout dans `simulator.py` de la vérification de la signature HMAC-SHA256 et de l'expiration des commandes, puis envoi de l'accusé (`ack`) et des états ouverte/fermée de la barrière. |
+| Décision d'accès automatique et sortie | Claude (Claude Code) | `AccessRules`, `AccessManager`, `BlacklistManager`, entités `Visit` et `BlacklistEntry`, routes `/visits` et `/blacklist`, tests JUnit `AccessRulesTest`, calcul de la durée et du montant à la sortie, mise à jour du contrat OpenAPI et du fil d'activité de la PWA exploitant. |
 | Installation et exécution locale avec Docker | Claude (Claude Code) | Mise en place de Docker Desktop, génération des secrets `.env` et des certificats locaux, démarrage de la pile en mode virtual hosts (`*.mawqif.local`) et tests de bout en bout. |
 | Explications du déploiement et préparation de la démo | Claude (Claude Code) | Explication de la chaîne Terraform → provision → Docker/WildFly/Caddy, du pipeline CI/CD et de SSM ; schéma du déploiement ; scénario de démonstration. |
 | Migration DNS DuckDNS → ClouDNS  | Claude | Remplacement de `duckdns-update.sh` par `cloudns-update.sh` (URL Dynamic DNS lue dans SSM), variables Terraform `domain` et `cloudns_dynamic_url` avec validation, minuteur systemd `mawqif-cloudns`, vérification DNS du domaine racine et des sous-domaines `www`/`admin`/`api`/`iam`. |
@@ -84,7 +85,7 @@ Ce document est un livrable obligatoire devant être complété et mis à jour �
 En validant ce fichier sur notre dépôt GitHub, nous certifions sur l'honneur que les déclarations ci-dessus sont exactes, sincères et reflètent fidèlement notre processus de développement. Nous sommes conscients que la falsification de ce document ou la non-maîtrise technique du code déclaré comme "écrit par l'équipe" lors des soutenances entraînera une pénalité immédiate et sévère sur la note globale.
 
 *   [x] **Lu et approuvé par l'ensemble des membres de l'équipe.**
-*   **Date de dernière mise à jour :** 07 / 12 / 2026
+*   **Date de dernière mise à jour :** 08 / 12 / 2026
 
 ---
 

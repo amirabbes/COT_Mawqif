@@ -94,6 +94,24 @@ public class ReservationManager {
         repository.save(Versions.bump(r));
     }
 
+    /**
+     * Réservations actives d'un parking qui couvrent l'instant {@code at}, avec la marge d'arrivée
+     * (on peut entrer jusqu'à {@code grace} avant le début). Utilisé par la décision d'accès.
+     */
+    public List<Reservation> activeAt(String parkingId, Instant at, Duration grace) {
+        return activeOf(repository.findByParking(parkingId)).stream()
+                .filter(r -> !at.isBefore(r.getFrom().minus(grace)) && at.isBefore(r.getTo()))
+                .toList();
+    }
+
+    /** La voiture est entrée : la réservation est consommée et ne garde plus de place. */
+    public synchronized void markUsed(Reservation r) {
+        if (Reservation.ACTIVE.equals(r.getStatus())) {
+            r.setStatus(Reservation.USED);
+            repository.save(Versions.bump(r));
+        }
+    }
+
     private List<Reservation> activeOf(List<Reservation> all) {
         all.forEach(this::expireIfNeeded);
         return all.stream().filter(r -> Reservation.ACTIVE.equals(r.getStatus())).toList();
