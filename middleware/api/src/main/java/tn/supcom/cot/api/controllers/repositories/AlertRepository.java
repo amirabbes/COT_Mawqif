@@ -6,7 +6,10 @@ import jakarta.inject.Inject;
 import org.bson.Document;
 import tn.supcom.cot.api.entities.Alert;
 
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
 
 @Dependent
 public class AlertRepository extends AbstractMongoRepository<Alert> {
@@ -14,6 +17,13 @@ public class AlertRepository extends AbstractMongoRepository<Alert> {
     @Inject
     public AlertRepository(MongoClient client) {
         super(client, "alerts");
+    }
+
+    /** Alertes d'un parking créées depuis {@code since} (KPI « incidents »). */
+    public List<Alert> findByParkingSince(String parkingId, Instant since) {
+        return collection().find(new Document("parkingId", parkingId)
+                        .append("createdAt", new Document("$gte", Date.from(since))))
+                .map(this::fromDocument).into(new ArrayList<>());
     }
 
     @Override

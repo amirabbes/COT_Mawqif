@@ -5,6 +5,7 @@ import type { Parking } from '../api/types'
 import { errorText, fmtTime } from '../format'
 import type { AdminData } from '../hooks/useAdminData'
 import { Icon } from './Icon'
+import { Insights } from './Insights'
 import { LiveFeed } from './LiveFeed'
 import { OccupancyChart } from './OccupancyChart'
 import { ParkingLot } from './ParkingLot'
@@ -134,6 +135,8 @@ export function Dashboard({ data, onNavigate }: { data: AdminData; onNavigate: (
           <div><b>{online}<span className="muted" style={{ fontSize: '0.9rem' }}> / {data.things.length}</span></b><span>objets en ligne</span></div>
         </button>
       </div>
+
+      <Insights data={data} />
 
       <div className="dash-grid">
         <div className="stack" style={{ gap: 20 }}>

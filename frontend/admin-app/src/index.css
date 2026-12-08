@@ -407,3 +407,8 @@ th { color: var(--muted); font-weight: 600; font-size: 0.76rem; text-transform: 
 .feed-item time { font-size: 0.74rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .spark { position: relative; height: 150px; }
 .spark svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+/* Prévision d'occupation : infobulle au survol */
+.spark.forecast { height: 170px; }
+.chart-tip { position: absolute; transform: translate(-50%, -100%); pointer-events: none; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow-sm); padding: 6px 10px; font-size: 0.78rem; white-space: nowrap; display: flex; flex-direction: column; gap: 2px; }
+.chart-tip span { color: var(--muted); }

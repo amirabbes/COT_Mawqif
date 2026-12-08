@@ -8,7 +8,13 @@ import tn.supcom.cot.api.entities.ParkingSlot;
 import tn.supcom.cot.api.entities.Thing;
 import tn.supcom.cot.api.entities.Visit;
 
+import tn.supcom.cot.api.controllers.managers.Kpis;
+import tn.supcom.cot.api.controllers.managers.OccupancyForecast;
+
+import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 
 /**
  * Objets échangés par l'API REST et le WebSocket.
@@ -66,6 +72,35 @@ public final class Dtos {
     }
 
     public record AddBlacklistRequest(String plate, String reason) {}
+
+    /** KPI d'un parking (GET /parkings/{id}/stats). Montants en dinars (TND). */
+    public record StatsDto(String parkingId, Instant from, Instant to, int totalSlots, int freeSlots, double occupancyRate,
+                           int entries, int refused, int exits, Long averageStaySeconds, double rotation,
+                           BigDecimal revenue, Map<String, Integer> incidents, int incidentsTotal) {
+        public static StatsDto from(Parking p, Kpis k) {
+            double rate = p.getTotalSlots() > 0
+                    ? Math.round((p.getTotalSlots() - p.getFreeSlots()) * 1000.0 / p.getTotalSlots()) / 1000.0 : 0;
+            return new StatsDto(p.getId(), k.from(), k.to(), p.getTotalSlots(), p.getFreeSlots(), rate, k.entries(),
+                    k.refused(), k.exits(), k.averageStaySeconds(), k.rotation(), k.revenue(), k.incidents(),
+                    k.incidentsTotal());
+        }
+    }
+
+    public record OccupancyPointDto(Instant t, double rate, String method, int samples) {
+        static OccupancyPointDto from(OccupancyForecast.Point p) {
+            return new OccupancyPointDto(p.t(), p.rate(), p.method(), p.samples());
+        }
+    }
+
+    /** Occupation des 24 dernières heures et prévision (GET /parkings/{id}/forecast). */
+    public record ForecastDto(String parkingId, Instant generatedAt, double currentRate,
+                              List<OccupancyPointDto> history, List<OccupancyPointDto> forecast) {
+        public static ForecastDto from(String parkingId, OccupancyForecast.Result r) {
+            return new ForecastDto(parkingId, Instant.now(), r.currentRate(),
+                    r.history().stream().map(OccupancyPointDto::from).toList(),
+                    r.forecast().stream().map(OccupancyPointDto::from).toList());
+        }
+    }
 
     public record OpenBarrierRequest(String reason) {}
 

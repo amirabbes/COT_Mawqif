@@ -79,9 +79,9 @@ sequenceDiagram
 | Réservation | ✅ | création, consultation, annulation (automobiliste et exploitant) |
 | Parkings avec places libres, itinéraire | 🟡 | liste des parkings et lien d'itinéraire, pas de carte |
 | Entrée sans ticket | ✅ | plaque reconnue → réservation consommée (dès 15 min avant le début) → ouverture |
-| KPI : taux d'occupation | 🟡 | courbe `OccupancyChart.tsx` |
-| KPI : durée moyenne, rotation, incidents, recettes | ⏳ | |
-| Prédiction de l'occupation | ⏳ | |
+| KPI : taux d'occupation | ✅ | courbe en direct `OccupancyChart.tsx`, historique horaire sur 24 h (`/parkings/{id}/forecast`) |
+| KPI : durée moyenne, rotation, incidents, recettes | ✅ | `Kpis` (testé avec JUnit), `GET /parkings/{id}/stats` sur 24 h, 7 ou 30 jours, panneau « Indicateurs » |
+| Prédiction de l'occupation | ✅ | `OccupancyForecast` : même heure les semaines ou jours précédents, mêlée à l'occupation actuelle, 4 h à l'avance |
 | Flux vidéo annoté | ⏳ | |
 | Preuve horodatée d'un mauvais stationnement | 🟡 | alerte horodatée, pas encore d'image |
 | Journal d'audit | ✅ | commandes de barrière tracées, journal des événements, journal des passages (`/visits`) |

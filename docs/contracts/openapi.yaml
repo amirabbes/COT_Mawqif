@@ -228,6 +228,51 @@ paths:
               schema: { $ref: "#/components/schemas/Command" }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+  /parkings/{parkingId}/stats:
+    get:
+      tags: [parkings]
+      summary: KPI d'un parking sur les dernières heures
+      description: |
+        Rôle `operator`. Calculés à partir du journal des passages (`/visits`) et des alertes :
+        entrées, refus, sorties, durée moyenne des stationnements terminés, rotation (sorties par place),
+        recettes (TND) et incidents par type.
+      parameters:
+        - $ref: "#/components/parameters/ParkingId"
+        - name: hours
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 720, default: 24 }
+      responses:
+        "200":
+          description: Les indicateurs
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Stats" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /parkings/{parkingId}/forecast:
+    get:
+      tags: [parkings]
+      summary: Occupation des 24 dernières heures et prévision
+      description: |
+        Rôle `operator`. Occupation horaire reconstituée à partir des passages. Prévision de chaque heure :
+        moyenne de la même heure les semaines précédentes (jusqu'à 4), sinon les jours précédents (jusqu'à 6),
+        mêlée à l'occupation actuelle (60 % pour l'heure suivante, puis divisé par 2 à chaque heure) ;
+        sans historique, l'occupation actuelle est reconduite.
+      parameters:
+        - $ref: "#/components/parameters/ParkingId"
+        - name: hours
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 12, default: 4 }
+      responses:
+        "200":
+          description: Historique et prévision
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Forecast" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
   /things:
     get:
       tags: [things]
@@ -582,6 +627,48 @@ components:
         message: { type: [string, "null"] }
         createdAt: { type: string, format: date-time }
         acknowledgedAt: { type: [string, "null"], format: date-time }
+    Stats:
+      type: object
+      required: [parkingId, from, to, entries, refused, exits, rotation, revenue, incidents, incidentsTotal]
+      properties:
+        parkingId: { type: string }
+        from: { type: string, format: date-time }
+        to: { type: string, format: date-time }
+        totalSlots: { type: integer, minimum: 0 }
+        freeSlots: { type: integer, minimum: 0 }
+        occupancyRate: { type: number, minimum: 0, maximum: 1 }
+        entries: { type: integer, minimum: 0 }
+        refused: { type: integer, minimum: 0 }
+        exits: { type: integer, minimum: 0 }
+        averageStaySeconds: { type: [integer, "null"], minimum: 0 }
+        rotation: { type: number, minimum: 0, description: Sorties par place pendant la période. }
+        revenue: { type: number, minimum: 0, description: Recettes en dinars (TND). }
+        incidents:
+          type: object
+          description: Nombre d'alertes par type (`AlertType`).
+          additionalProperties: { type: integer }
+        incidentsTotal: { type: integer, minimum: 0 }
+    OccupancyPoint:
+      type: object
+      required: [t, rate, method, samples]
+      properties:
+        t: { type: string, format: date-time, description: Début de l'heure. }
+        rate: { type: number, minimum: 0, maximum: 1 }
+        method: { type: string, enum: [observed, same_hour_last_weeks, same_hour_last_days, current] }
+        samples: { type: integer, minimum: 0, description: Heures passées utilisées pour la prévision. }
+    Forecast:
+      type: object
+      required: [parkingId, currentRate, history, forecast]
+      properties:
+        parkingId: { type: string }
+        generatedAt: { type: string, format: date-time }
+        currentRate: { type: number, minimum: 0, maximum: 1 }
+        history:
+          type: array
+          items: { $ref: "#/components/schemas/OccupancyPoint" }
+        forecast:
+          type: array
+          items: { $ref: "#/components/schemas/OccupancyPoint" }
     VisitStatus:
       type: string
       enum: [inside, exited, refused]

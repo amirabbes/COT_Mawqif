@@ -134,6 +134,45 @@ export interface Visit {
   amount: number | null
 }
 
+/** KPI d'un parking sur une période (GET /parkings/{id}/stats). */
+export interface Stats {
+  parkingId: string
+  from: string
+  to: string
+  totalSlots: number
+  freeSlots: number
+  occupancyRate: number
+  entries: number
+  refused: number
+  exits: number
+  averageStaySeconds: number | null
+  /** Sorties par place pendant la période. */
+  rotation: number
+  /** Recettes en dinars (TND). */
+  revenue: number
+  incidents: Partial<Record<AlertType, number>>
+  incidentsTotal: number
+}
+
+export type ForecastMethod = 'observed' | 'same_hour_last_weeks' | 'same_hour_last_days' | 'current'
+
+export interface OccupancyPoint {
+  /** Début de l'heure. */
+  t: string
+  rate: number
+  method: ForecastMethod
+  samples: number
+}
+
+/** Occupation des 24 dernières heures et prévision (GET /parkings/{id}/forecast). */
+export interface Forecast {
+  parkingId: string
+  generatedAt: string
+  currentRate: number
+  history: OccupancyPoint[]
+  forecast: OccupancyPoint[]
+}
+
 // ---------- WebSocket (voir docs/contracts/README.md) ----------
 
 export type LiveView = 'driver' | 'admin'

@@ -1,6 +1,6 @@
 import type {
-  Alert, Command, CreateReservationRequest, Identity, Me, Parking, Problem, Reservation, Slot, SlotState, Thing,
-  TokenResponse,
+  Alert, Command, CreateReservationRequest, Forecast, Identity, Me, Parking, Problem, Reservation, Slot, SlotState, Stats,
+  Thing, TokenResponse,
 } from './types'
 
 // Deux services : l'API (api-1.0.war) et l'IAM (iam-1.0.war : connexion, comptes, /auth/me).
@@ -194,6 +194,11 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ reason }),
     }),
+
+  /** KPI des `hours` dernières heures (opérateur). */
+  getStats: (parkingId: string, hours = 24) => request<Stats>(`/parkings/${enc(parkingId)}/stats${query({ hours })}`),
+  /** Occupation des 24 dernières heures et prévision pour les `hours` prochaines (opérateur). */
+  getForecast: (parkingId: string, hours = 4) => request<Forecast>(`/parkings/${enc(parkingId)}/forecast${query({ hours })}`),
 
   listThings: (filter: { parkingId?: string; state?: 'online' | 'offline' } = {}) =>
     request<Thing[]>(`/things${query(filter)}`),

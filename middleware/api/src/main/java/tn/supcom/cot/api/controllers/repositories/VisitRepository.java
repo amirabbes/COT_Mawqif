@@ -34,6 +34,19 @@ public class VisitRepository extends AbstractMongoRepository<Visit> {
         return Optional.ofNullable(d).map(this::fromDocument);
     }
 
+    /**
+     * Passages qui touchent la période commençant à {@code since} : entrés ou sortis depuis, ou encore à l'intérieur.
+     * Sert aux KPI et à la reconstitution de l'occupation (OccupancyForecast).
+     */
+    public List<Visit> findActiveSince(String parkingId, Instant since) {
+        var from = Date.from(since);
+        var filter = new Document("parkingId", parkingId).append("$or", List.of(
+                new Document("entryAt", new Document("$gte", from)),
+                new Document("exitAt", new Document("$gte", from)),
+                new Document("status", Visit.INSIDE)));
+        return collection().find(filter).map(this::fromDocument).into(new ArrayList<>());
+    }
+
     /** Passages les plus récents d'abord ; filtres facultatifs. */
     public List<Visit> search(String parkingId, String status, String plate, int limit) {
         var filter = new Document();
