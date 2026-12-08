@@ -39,3 +39,6 @@ infra/wildfly/www/*
 !infra/wildfly/www/.gitkeep
 
 claude.md
+# Node-RED : sauvegardes ecrites par l'editeur
+infra/nodered/flows/.*.backup
+infra/nodered/flows/*.backup

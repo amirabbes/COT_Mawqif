@@ -66,8 +66,11 @@ def random_plate() -> str:
 class Simulator:
     DEVICES = ["camera-entree", "camera-interieure", "capteur-distance", "barriere"]
 
-    def __init__(self, client: mqtt.Client, parking: str, slots: int, plates: list[str] | None = None):
+    def __init__(self, client: mqtt.Client, parking: str, slots: int, plates: list[str] | None = None,
+                 gateway_rules: bool = True):
         self.client = client
+        # Vrai : le simulateur joue aussi la passerelle (alerte parking_full). Faux : Node-RED s'en charge.
+        self.gateway_rules = gateway_rules
         self.parking = parking
         self.slots = slots
         self.plates = plates or []  # plaques réservées dans la PWA, pour la démonstration
@@ -97,8 +100,9 @@ class Simulator:
                       "plate": plate, "ts": now()})
         free = self.free_slots()
         if not free:
-            self.publish(f"alerts/{self.parking}/parking_full",
-                         {"plate": plate, "message": "Parking complet", "ts": now()})
+            if self.gateway_rules:
+                self.publish(f"alerts/{self.parking}/parking_full",
+                             {"plate": plate, "message": "Parking complet", "ts": now()})
             return
         time.sleep(0.5)  # le temps de rejoindre la place
         slot = random.choice(free)
@@ -171,7 +175,8 @@ def connect(args) -> mqtt.Client:
         client.username_pw_set(user, password)
     if args.tls:
         client.tls_set(ca_certs=str(args.ca), cert_reqs=ssl.CERT_REQUIRED)
-    client.will_set("things/passerelle/status", json.dumps({"state": "offline"}), qos=1)
+    if args.passerelle == "simulateur":
+        client.will_set("things/passerelle/status", json.dumps({"state": "offline"}), qos=1)
 
     connected = threading.Event()
     result = {}
@@ -208,19 +213,26 @@ def main() -> None:
     p.add_argument("--count", type=int, default=0, help="nombre d'événements (0 = sans fin)")
     p.add_argument("--seed", type=int, help="pour obtenir toujours la même séquence")
     p.add_argument("--plates", default="", help="plaques réservées à utiliser souvent, séparées par des virgules")
+    p.add_argument("--passerelle", choices=["simulateur", "nodered"], default="simulateur",
+                   help="qui applique les règles en périphérie (parking complet, statut de la passerelle) : "
+                        "le simulateur, ou Node-RED (docker compose --profile gateway up -d)")
     args = p.parse_args()
     args.port = args.port or (1882 if args.tls else 1883)
     if args.seed is not None:
         random.seed(args.seed)
 
     client = connect(args)
-    sim = Simulator(client, args.parking, args.slots, [p.strip().upper() for p in args.plates.split(",") if p.strip()])
+    sim = Simulator(client, args.parking, args.slots, [p.strip().upper() for p in args.plates.split(",") if p.strip()],
+                    gateway_rules=args.passerelle == "simulateur")
     # La barrière simulée écoute ses commandes ; on répond dans un autre fil pour ne pas bloquer la boucle MQTT.
     client.message_callback_add(
         "things/+/cmd", lambda _c, _u, msg: threading.Thread(target=sim.on_command, args=(msg.payload,), daemon=True).start())
     client.subscribe("things/+/cmd", qos=1)
     sim.heartbeat()
-    sim.publish("things/passerelle/status", {"state": "online", "ts": now()})
+    if sim.gateway_rules:
+        sim.publish("things/passerelle/status", {"state": "online", "ts": now()})
+    else:
+        print("Règles en périphérie et statut de la passerelle : Node-RED.")
     print("Simulation en cours (Ctrl+C pour arrêter)...")
 
     sent, last_beat = 0, time.time()
@@ -235,7 +247,8 @@ def main() -> None:
     except KeyboardInterrupt:
         print("\nArrêt demandé.")
     finally:
-        sim.publish("things/passerelle/status", {"state": "offline", "ts": now()})
+        if sim.gateway_rules:
+            sim.publish("things/passerelle/status", {"state": "offline", "ts": now()})
         client.loop_stop()
         client.disconnect()
 

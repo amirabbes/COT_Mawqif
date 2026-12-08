@@ -118,21 +118,33 @@ services:
       api-builder:
         condition: service_completed_successfully
 
-  # ---------- Node-RED (optionnel, côté passerelle) ----------
-  # Node-RED est un outil à part (éditeur visuel de flux), PAS le projet Node.js
-  # du prof. Il sert pour les règles en périphérie (voir cahier des charges).
-  # Dans Node-RED, le noeud MQTT se connecte à :  mosquitto : 1883
-  # avec MQTT_USER / MQTT_PASSWORD.
-  # Lancer avec :  docker compose --profile gateway up -d
+  # ---------- Node-RED : passerelle, règles en périphérie ----------
+  # Rôle du Raspberry Pi de la passerelle : occupation locale, alerte « parking complet », chien de garde de la
+  # barrière, contrôle du contrat MQTT, statut en ligne / hors ligne (Last Will). Observe et signale seulement :
+  # seul le backend commande la barrière. Flux versionnés dans infra/nodered/flows (générés par generer_flux.py).
+  # Lancer avec :  docker compose --profile gateway up -d   (éditeur : http://localhost:1880)
+  # Avec le simulateur : python simulator/simulator.py --passerelle nodered (la règle « complet » est alors ici).
   nodered:
-    image: nodered/node-red:latest
+    image: nodered/node-red:4.1
     container_name: mawqif-nodered
     restart: unless-stopped
     profiles: ["gateway"]
+    environment:
+      FLOWS: flows/flows.json                    # fichier de flux lu par l'image Docker (versionné)
+      MQTT_HOST: mosquitto
+      MQTT_PORT: "1883"
+      MQTT_USER: ${MQTT_USER}
+      MQTT_PASSWORD: ${MQTT_PASSWORD}
+      MAWQIF_API_URL: http://wildfly:8080/api/v1
+      BARRIER_MAX_OPEN_S: ${BARRIER_MAX_OPEN_S:-30}
+      NODERED_ADMIN_HASH: ${NODERED_ADMIN_HASH:-}
+      TZ: Africa/Tunis
     ports:
-      - "1880:1880"
+      - "127.0.0.1:1880:1880"
     volumes:
       - nodered_data:/data
+      - ./infra/nodered/settings.js:/data/settings.js:ro
+      - ./infra/nodered/flows:/data/flows
     depends_on:
       - mosquitto
 

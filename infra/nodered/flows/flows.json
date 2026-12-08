@@ -1,0 +1,314 @@
+[
+  {
+    "id": "mawqif-passerelle",
+    "type": "tab",
+    "label": "Passerelle Mawqif : règles en périphérie",
+    "disabled": false,
+    "info": "Règles exécutées sur la passerelle (Raspberry Pi), au plus près des capteurs.\n\nLa passerelle **observe et signale** : elle ne commande jamais la barrière (seul le backend envoie des commandes signées). Contrat : docs/contracts/mqtt-contract.md."
+  },
+  {
+    "id": "broker",
+    "type": "mqtt-broker",
+    "name": "Mosquitto (passerelle)",
+    "broker": "${MQTT_HOST}",
+    "port": "${MQTT_PORT}",
+    "clientid": "passerelle-nodered",
+    "autoConnect": true,
+    "usetls": false,
+    "protocolVersion": "5",
+    "keepalive": "30",
+    "cleansession": true,
+    "autoUnsubscribe": true,
+    "birthTopic": "things/passerelle/status",
+    "birthQos": "1",
+    "birthRetain": "true",
+    "birthPayload": "{\"state\":\"online\",\"fw\":\"node-red\"}",
+    "birthMsg": {},
+    "closeTopic": "things/passerelle/status",
+    "closeQos": "1",
+    "closeRetain": "true",
+    "closePayload": "{\"state\":\"offline\"}",
+    "closeMsg": {},
+    "willTopic": "things/passerelle/status",
+    "willQos": "1",
+    "willRetain": "true",
+    "willPayload": "{\"state\":\"offline\"}",
+    "willMsg": {},
+    "userProps": "",
+    "sessionExpiry": ""
+  },
+  {
+    "id": "c-intro",
+    "type": "comment",
+    "z": "mawqif-passerelle",
+    "name": "Règles en périphérie (lire l'aide de l'onglet)",
+    "info": "1. Occupation locale à partir des capteurs de place\n2. Parking complet\n3. Barrière bloquée ouverte\n4. Messages hors contrat\n\nStatut de la passerelle : message de naissance « online » et Last Will « offline » sur things/passerelle/status.",
+    "x": 210,
+    "y": 40,
+    "wires": []
+  },
+  {
+    "id": "start",
+    "type": "inject",
+    "z": "mawqif-passerelle",
+    "name": "au démarrage, puis toutes les 10 min",
+    "props": [],
+    "repeat": "600",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "5",
+    "topic": "",
+    "x": 200,
+    "y": 100,
+    "wires": [
+      [
+        "api-url"
+      ]
+    ]
+  },
+  {
+    "id": "api-url",
+    "type": "function",
+    "z": "mawqif-passerelle",
+    "name": "adresse de l'API",
+    "func": "msg.url = `${env.get(\"MAWQIF_API_URL\")}/parkings`;\nreturn msg;\n",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 250,
+    "y": 140,
+    "wires": [
+      [
+        "get-parkings"
+      ]
+    ]
+  },
+  {
+    "id": "get-parkings",
+    "type": "http request",
+    "z": "mawqif-passerelle",
+    "name": "GET /parkings",
+    "method": "GET",
+    "ret": "obj",
+    "paytoqs": "ignore",
+    "url": "",
+    "tls": "",
+    "persist": false,
+    "proxy": "",
+    "insecureHTTPParser": false,
+    "authType": "",
+    "senderr": false,
+    "headers": [],
+    "x": 450,
+    "y": 100,
+    "wires": [
+      [
+        "init-slots"
+      ]
+    ]
+  },
+  {
+    "id": "init-slots",
+    "type": "function",
+    "z": "mawqif-passerelle",
+    "name": "capacités",
+    "func": "// Réponse de GET /parkings (API publique) : capacité de chaque parking, puis état des places pour partir\n// d'une occupation exacte après un redémarrage de la passerelle.\nconst parkings = Array.isArray(msg.payload) ? msg.payload : [];\nconst capacity = {};\nfor (const p of parkings) capacity[p.id] = p.totalSlots;\nflow.set(\"capacity\", capacity);\nnode.status({ fill: \"green\", shape: \"dot\", text: `${parkings.length} parking(s) connus` });\nif (!parkings.length) return null;\n// Un message par parking, envoyés à la suite sur la sortie unique.\nreturn [parkings.map(p => ({ parkingId: p.id, url: `${env.get(\"MAWQIF_API_URL\")}/parkings/${encodeURIComponent(p.id)}/slots` }))];\n",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 630,
+    "y": 100,
+    "wires": [
+      [
+        "get-slots"
+      ]
+    ]
+  },
+  {
+    "id": "get-slots",
+    "type": "http request",
+    "z": "mawqif-passerelle",
+    "name": "GET /parkings/{id}/slots",
+    "method": "GET",
+    "ret": "obj",
+    "paytoqs": "ignore",
+    "url": "",
+    "tls": "",
+    "persist": false,
+    "proxy": "",
+    "insecureHTTPParser": false,
+    "authType": "",
+    "senderr": false,
+    "headers": [],
+    "x": 830,
+    "y": 100,
+    "wires": [
+      [
+        "seed"
+      ]
+    ]
+  },
+  {
+    "id": "seed",
+    "type": "function",
+    "z": "mawqif-passerelle",
+    "name": "occupation initiale",
+    "func": "// Réponse de GET /parkings/{id}/slots : places occupées au démarrage.\nconst slots = Array.isArray(msg.payload) ? msg.payload : [];\nconst occupied = flow.get(\"occupied\") || {};\noccupied[msg.parkingId] = slots.filter(s => s.state === \"occupied\").map(s => s.number);\nflow.set(\"occupied\", occupied);\nconst cap = (flow.get(\"capacity\") || {})[msg.parkingId];\nnode.status({ fill: \"blue\", shape: \"dot\", text: `${msg.parkingId} : ${occupied[msg.parkingId].length}/${cap ?? \"?\"} occupées` });\nreturn null;\n",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 1040,
+    "y": 100,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "datum-in",
+    "type": "mqtt in",
+    "z": "mawqif-passerelle",
+    "name": "things/+/datum",
+    "topic": "things/+/datum",
+    "qos": "1",
+    "datatype": "json",
+    "broker": "broker",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 160,
+    "y": 220,
+    "wires": [
+      [
+        "occupancy",
+        "parking-full",
+        "barrier",
+        "contract"
+      ]
+    ]
+  },
+  {
+    "id": "occupancy",
+    "type": "function",
+    "z": "mawqif-passerelle",
+    "name": "1. occupation locale",
+    "func": "// Règle 1 (état local) : occupation de chaque parking tenue à jour par les capteurs de place (slot_state).\n// Ne publie rien : sert aux règles suivantes, même si le backend est injoignable.\nconst d = msg.payload;\nif (!d || d.event !== \"slot_state\" || !d.parking || !Number.isInteger(d.slot)) return null;\nconst occupied = flow.get(\"occupied\") || {};\nconst set = new Set(occupied[d.parking] || []);\nif (d.state === \"occupied\") set.add(d.slot); else if (d.state === \"free\") set.delete(d.slot); else return null;\noccupied[d.parking] = [...set].sort((a, b) => a - b);\nflow.set(\"occupied\", occupied);\nconst cap = (flow.get(\"capacity\") || {})[d.parking];\nnode.status({ fill: set.size >= cap ? \"red\" : \"green\", shape: \"dot\", text: `${d.parking} : ${set.size}/${cap ?? \"?\"} occupées` });\nreturn null;\n",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 420,
+    "y": 180,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "parking-full",
+    "type": "function",
+    "z": "mawqif-passerelle",
+    "name": "2. parking complet",
+    "func": "// Règle 2 : une voiture se présente alors que toutes les places sont occupées -> alerte parking_full\n// (contrat MQTT : alerts/<parking>/parking_full). La passerelle observe seulement : c'est le backend qui refuse\n// l'entrée et commande la barrière.\nconst d = msg.payload;\nif (!d || d.event !== \"vehicle_entered\" || !d.parking) return null;\nconst cap = (flow.get(\"capacity\") || {})[d.parking];\nconst taken = ((flow.get(\"occupied\") || {})[d.parking] || []).length;\nif (!cap || taken < cap) return null;\nnode.status({ fill: \"red\", shape: \"ring\", text: `complet : ${d.plate || \"plaque ?\"} à ${new Date().toLocaleTimeString(\"fr-FR\")}` });\nreturn {\n    topic: `alerts/${d.parking}/parking_full`,\n    payload: { plate: d.plate, message: `Parking complet (${taken}/${cap} places), détecté par la passerelle`, ts: new Date().toISOString() }\n};\n",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 420,
+    "y": 220,
+    "wires": [
+      [
+        "alerts-out",
+        "journal"
+      ]
+    ]
+  },
+  {
+    "id": "barrier",
+    "type": "function",
+    "z": "mawqif-passerelle",
+    "name": "3. barrière bloquée",
+    "func": "// Règle 3 : chien de garde de la barrière. Ouverte depuis plus de BARRIER_MAX_OPEN_S secondes sans repasser\n// « closed » -> alerte thing_offline pour l'objet « barriere » (bloquée ou capteur de position en panne).\nconst d = msg.payload;\nif (!d || d.event !== \"barrier_state\" || !d.parking) return null;\nconst timers = context.get(\"timers\") || {};\nclearTimeout(timers[d.parking]);\ndelete timers[d.parking];\nif (d.state === \"open\") {\n    const limit = Number(env.get(\"BARRIER_MAX_OPEN_S\") || 30);\n    timers[d.parking] = setTimeout(() => {\n        node.status({ fill: \"red\", shape: \"dot\", text: `${d.parking} : barrière ouverte > ${limit} s` });\n        node.send({ topic: `alerts/${d.parking}/thing_offline`,\n                    payload: { thing: \"barriere\", message: `Barrière restée ouverte plus de ${limit} s (bloquée ?), signalé par la passerelle`, ts: new Date().toISOString() } });\n    }, limit * 1000);\n    node.status({ fill: \"yellow\", shape: \"ring\", text: `${d.parking} : ouverte` });\n} else {\n    node.status({ fill: \"green\", shape: \"dot\", text: `${d.parking} : fermée` });\n}\ncontext.set(\"timers\", timers);\nreturn null;\n",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 420,
+    "y": 260,
+    "wires": [
+      [
+        "alerts-out",
+        "journal"
+      ]
+    ]
+  },
+  {
+    "id": "contract",
+    "type": "function",
+    "z": "mawqif-passerelle",
+    "name": "4. messages hors contrat",
+    "func": "// Règle 4 : contrôle du contrat. Un message datum illisible ou incomplet est compté et signalé dans le journal de\n// la passerelle (onglet Debug) : utile pour repérer un capteur mal configuré. Le message n'est pas modifié.\nconst required = { vehicle_entered: [\"parking\", \"plate\", \"ts\"], vehicle_exited: [\"parking\", \"plate\", \"ts\"],\n                   slot_state: [\"parking\", \"slot\", \"state\", \"ts\"], distance_reading: [\"parking\", \"distance_cm\", \"ts\"],\n                   barrier_state: [\"parking\", \"state\", \"ts\"] };\nconst thing = msg.topic.split(\"/\")[1];\nconst d = msg.payload;\nlet problem = null;\nif (typeof d !== \"object\" || d === null) problem = \"JSON illisible\";\nelse if (!required[d.event]) problem = `événement inconnu « ${d.event} »`;\nelse {\n    const missing = required[d.event].filter(k => d[k] === undefined || d[k] === null);\n    if (missing.length) problem = `champs manquants : ${missing.join(\", \")}`;\n}\nif (!problem) return null;\nconst count = (context.get(\"count\") || 0) + 1;\ncontext.set(\"count\", count);\nnode.status({ fill: \"yellow\", shape: \"ring\", text: `${count} message(s) hors contrat` });\nreturn { topic: msg.topic, payload: `${thing} : ${problem}` };\n",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 430,
+    "y": 300,
+    "wires": [
+      [
+        "journal"
+      ]
+    ]
+  },
+  {
+    "id": "alerts-out",
+    "type": "mqtt out",
+    "z": "mawqif-passerelle",
+    "name": "alerts/<parking>/<type>",
+    "topic": "",
+    "qos": "1",
+    "retain": "false",
+    "respTopic": "",
+    "contentType": "application/json",
+    "userProps": "",
+    "correl": "",
+    "expiry": "",
+    "broker": "broker",
+    "x": 720,
+    "y": 220,
+    "wires": []
+  },
+  {
+    "id": "journal",
+    "type": "debug",
+    "z": "mawqif-passerelle",
+    "name": "journal de la passerelle",
+    "active": true,
+    "tosidebar": true,
+    "console": true,
+    "tostatus": false,
+    "complete": "true",
+    "targetType": "full",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 730,
+    "y": 280,
+    "wires": []
+  }
+]

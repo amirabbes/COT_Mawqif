@@ -142,6 +142,7 @@
       "required": ["thing", "ts"],
       "properties": {
         "thing": { "type": "string" },
+        "message": { "type": "string", "description": "Motif, ex. barrière restée ouverte (chien de garde de la passerelle)." },
         "ts": { "$ref": "#/$defs/ts" }
       },
       "additionalProperties": false

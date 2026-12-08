@@ -94,6 +94,22 @@ Règles de l'objet qui reçoit la commande :
 
 La clé de signature est partagée en développement (variable `COMMAND_SIGNING_KEY` du `.env`). Prévu plus tard : certificats X.509 (mTLS) et signature asymétrique.
 
+## Règles en périphérie (passerelle Node-RED)
+
+La passerelle (Node-RED, `infra/nodered`) écoute `things/+/datum` et applique des règles au plus près des capteurs.
+Elle **observe et signale** : elle ne publie jamais sur `things/<id>/cmd`.
+
+| Règle | Déclencheur | Publication |
+|---|---|---|
+| Occupation locale | `slot_state` (et `GET /parkings/{id}/slots` au démarrage) | rien (état interne, utilisé par les règles suivantes) |
+| Parking complet | `vehicle_entered` alors que toutes les places sont occupées | `alerts/<parking>/parking_full` `{plate, message, ts}` |
+| Barrière bloquée | `barrier_state` `open` sans `closed` dans les 30 s (`BARRIER_MAX_OPEN_S`) | `alerts/<parking>/thing_offline` `{thing: "barriere", message, ts}` |
+| Messages hors contrat | `datum` sans ses champs obligatoires ou d'événement inconnu | journal de la passerelle (onglet Debug), message non modifié |
+| Statut | connexion / déconnexion de Node-RED | `things/passerelle/status` retenu : `online` (naissance), `offline` (fermeture et Last Will) |
+
+Sans Node-RED, le simulateur joue la passerelle (`--passerelle simulateur`, par défaut) ; avec Node-RED, lancer
+`python simulator/simulator.py --passerelle nodered` pour ne pas doubler les alertes.
+
 ## Évolution du contrat
 
 - Ajouter un champ optionnel : compatible, pas de changement de version.

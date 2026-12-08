@@ -101,7 +101,7 @@ sequenceDiagram
 | OAuth 2.0, jetons d'accès | ✅ | service IAM : JWT, refresh token, rôles et scopes |
 | Keycloak / OIDC | 🔄 | remplacé par notre service IAM (voir ci-dessous) ; OIDC non implémenté |
 | Nginx | 🔄 | remplacé par Caddy (voir ci-dessous) |
-| Node-RED | 🟡 | conteneur optionnel (`--profile gateway`), pas encore de flux |
+| Node-RED | ✅ | passerelle (`docker compose --profile gateway up -d`) : flux versionnés `infra/nodered/flows` ; règles en périphérie (occupation locale, parking complet, barrière bloquée, messages hors contrat), statut en ligne / hors ligne par Last Will ; n'envoie jamais de commande |
 | CoAP / DTLS 1.2 | ⏳ | |
 | mTLS avec certificats X.509 | ⏳ | une autorité de certification de test existe, utilisée pour le TLS du broker |
 | Raspberry Pi, caméras, vision, lecture de plaque | ⏳ | remplacés pour l'instant par le simulateur (`simulator/`) |
