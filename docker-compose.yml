@@ -136,6 +136,30 @@ services:
     depends_on:
       - mosquitto
 
+  # ---------- Assistant IA (RAG + LangGraph + Claude) ----------
+  # Répond aux automobilistes à partir du règlement (assistant/knowledge) et des places en direct.
+  # Lecture seule : il ne commande jamais la barrière. Compte connecté obligatoire (même jeton que l'API).
+  # Sans ANTHROPIC_API_KEY dans .env, le service démarre mais répond 503 aux questions.
+  assistant:
+    build: ./assistant
+    container_name: mawqif-assistant
+    restart: unless-stopped
+    environment:
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ASSISTANT_MODEL: ${ASSISTANT_MODEL:-claude-opus-5-5}
+      ASSISTANT_EFFORT: ${ASSISTANT_EFFORT:-low}
+      MAWQIF_API_URL: http://wildfly:8080/api/v1
+      IAM_JWT_SECRET: ${IAM_JWT_SECRET:-dev-only-change-me-iam-secret-0123456789}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-*}
+      # LLMOps (facultatif) : traces dans Langfuse si les deux clés sont définies
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+      LANGFUSE_HOST: ${LANGFUSE_HOST:-https://cloud.langfuse.com}
+    ports:
+      - "8090:8090"
+    depends_on:
+      - wildfly
+
   # ---------- Plus tard (à ajouter quand on en aura besoin) ----------
   # keycloak:   authentification OAuth 2.0 / OpenID Connect (semaine 6)
   # langfuse:   suivi de l'agent IA (semaine 6)

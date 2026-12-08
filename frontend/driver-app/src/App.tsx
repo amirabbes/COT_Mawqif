@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { logout } from './api/client'
+import { Assistant } from './components/Assistant'
 import { AuthPanel } from './components/AuthPanel'
 import { Icon } from './components/Icon'
 import { ParkingCard } from './components/ParkingCard'
@@ -220,6 +221,8 @@ export default function App() {
           <aside className="sidebar">
             <AuthPanel me={me} loggedIn={loggedIn} />
             <ReservationForm parkings={parkings} loggedIn={loggedIn} parkingId={selected} onParkingChange={setSelected} />
+            {/* key : conversation effacée à la connexion / déconnexion */}
+            <Assistant key={session?.accessToken ? 'in' : 'out'} loggedIn={loggedIn} />
           </aside>
         </div>
       </main>

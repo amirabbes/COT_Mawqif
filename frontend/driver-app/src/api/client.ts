@@ -1,5 +1,5 @@
 import type {
-  Alert, Command, CreateReservationRequest, Identity, Me, Parking, Problem, Reservation, Slot, SlotState, Thing,
+  AskResponse, AssistantTurn, Alert, Command, CreateReservationRequest, Identity, Me, Parking, Problem, Reservation, Slot, SlotState, Thing,
   TokenResponse,
 } from './types'
 
@@ -16,6 +16,8 @@ const PREFIX = trim(import.meta.env.VITE_API_PREFIX ?? '/api')
 export const API_URL = `${BASE}${PREFIX}/v1`
 export const WS_URL = `${BASE.replace(/^http/, 'ws')}${PREFIX}/ws`
 export const IAM_URL = `${trim(import.meta.env.VITE_IAM_URL ?? DEFAULT_BASE)}${trim(import.meta.env.VITE_IAM_PREFIX ?? '/iam')}/v1`
+// Assistant IA (service Python séparé, port 8090). VITE_ASSISTANT_URL = adresse complète sans /v1.
+export const ASSISTANT_URL = `${trim(import.meta.env.VITE_ASSISTANT_URL ?? `${location.protocol}//${location.hostname}:8090`)}/v1`
 
 /** Client OAuth de cette application (voir IamSeed côté backend). */
 export const CLIENT_ID = 'driver-app'
@@ -175,6 +177,10 @@ function query(params: Record<string, string | number | undefined>): string {
 }
 
 export const api = {
+  /** Question à l'assistant (compte connecté obligatoire). */
+  ask: (question: string, history: AssistantTurn[]) =>
+    request<AskResponse>('/ask', { method: 'POST', body: JSON.stringify({ question, history }) }, ASSISTANT_URL),
+
   health: () => request<{ status: 'UP' }>('/health'),
 
   /** Inscription (rôle automobiliste), puis connexion automatique. */

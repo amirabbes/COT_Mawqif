@@ -108,6 +108,21 @@ export interface Me {
 }
 
 /** Erreur application/problem+json (RFC 9457). */
+// ---------- Assistant IA (assistant/, POST /v1/ask) ----------
+
+export interface AssistantTurn {
+  role: 'user' | 'assistant'
+  content: string
+}
+
+export interface AskResponse {
+  answer: string
+  /** Sections du règlement fournies au modèle ; [n] dans la réponse renvoie à la source n. */
+  sources: { n: number; title: string }[]
+  /** Vrai si les places libres en direct ont été consultées. */
+  usedLiveData: boolean
+}
+
 export interface Problem {
   type?: string
   title: string

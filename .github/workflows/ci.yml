@@ -86,6 +86,23 @@ jobs:
       - name: Le simulateur respecte le contrat MQTT
         run: python simulator/check_contract.py --count 500
 
+  assistant:
+    name: Assistant IA (tests, sans appel au modèle)
+    runs-on: ubuntu-26.04
+    defaults:
+      run:
+        working-directory: assistant
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          # même version que l'image Docker de l'assistant (python:3.13-slim)
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: assistant/requirements*.txt
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest -q
+
   wildfly-hosts:
     name: Scripts .cli de l'enseignant (WildFly)
     runs-on: ubuntu-26.04

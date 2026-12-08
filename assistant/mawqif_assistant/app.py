@@ -1,0 +1,115 @@
+"""
+Service HTTP de l'assistant : POST /v1/ask (compte connecté obligatoire), GET /v1/health.
+Lancer en local :  uvicorn mawqif_assistant.app:app --port 8090
+"""
+import time
+from collections import defaultdict, deque
+
+import anthropic
+from fastapi import FastAPI, Header, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
+
+from . import tracing
+from .auth import Caller, verify
+from .config import settings
+from .graph import build_graph, claude_llm
+from .knowledge import Index, load_chunks
+from .live import fetch_parkings
+
+app = FastAPI(title="Assistant Mawqif", version="1.0")
+app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_methods=["GET", "POST"],
+                   allow_headers=["Authorization", "Content-Type"])
+
+index = Index(load_chunks(settings.knowledge_dir))
+_graph = None
+_calls: dict[str, deque[float]] = defaultdict(deque)
+
+
+class Turn(BaseModel):
+    role: str = Field(pattern="^(user|assistant)$")
+    content: str = Field(min_length=1, max_length=2000)
+
+
+class AskRequest(BaseModel):
+    question: str = Field(min_length=2, max_length=1000)
+    # Derniers échanges affichés dans la conversation (pour les questions de suivi).
+    history: list[Turn] = Field(default_factory=list, max_length=8)
+
+
+class Source(BaseModel):
+    n: int
+    title: str
+
+
+class AskResponse(BaseModel):
+    answer: str
+    sources: list[Source]
+    usedLiveData: bool
+
+
+def graph():
+    global _graph
+    if _graph is None:  # créé au premier appel : le service démarre même sans clé d'API
+        _graph = build_graph(settings, index, claude_llm(settings), lambda: fetch_parkings(settings.api_url))
+    return _graph
+
+
+def caller_of(authorization: str | None) -> Caller:
+    if not settings.auth_enabled:
+        return Caller("anonymous", "anonymous")
+    token = authorization[7:] if authorization and authorization.startswith("Bearer ") else None
+    caller = verify(token, settings.jwt_secret, settings.jwt_issuer)
+    if caller is None:
+        raise HTTPException(401, "Connectez-vous pour utiliser l'assistant.", headers={"WWW-Authenticate": "Bearer"})
+    return caller
+
+
+def check_rate(caller: Caller) -> None:
+    now, calls = time.monotonic(), _calls[caller.subject]
+    while calls and now - calls[0] > settings.rate_window_seconds:
+        calls.popleft()
+    if len(calls) >= settings.rate_limit:
+        raise HTTPException(429, "Trop de questions d'affilée : réessayez dans quelques minutes.")
+    calls.append(now)
+
+
+def clean_history(turns: list[Turn]) -> list[dict[str, str]]:
+    """Garde une alternance utilisateur / assistant qui commence par l'utilisateur et finit par l'assistant."""
+    history = [t.model_dump() for t in turns]
+    while history and history[0]["role"] != "user":
+        history.pop(0)
+    while history and history[-1]["role"] != "assistant":
+        history.pop()
+    out: list[dict[str, str]] = []
+    for t in history:
+        if out and out[-1]["role"] == t["role"]:
+            out[-1] = t
+        else:
+            out.append(t)
+    return out
+
+
+@app.get("/v1/health")
+def health():
+    return {"status": "UP", "sections": len(index.chunks), "tracing": tracing.ENABLED}
+
+
+@app.post("/v1/ask", response_model=AskResponse)
+def ask(body: AskRequest, authorization: str | None = Header(default=None)):
+    caller = caller_of(authorization)
+    check_rate(caller)
+    try:
+        state = graph().invoke({"question": body.question.strip(), "history": clean_history(body.history)})
+    except (anthropic.CredentialsError, anthropic.AuthenticationError):
+        raise HTTPException(503, "Assistant non configuré : clé d'API Anthropic absente ou invalide.")
+    except anthropic.RateLimitError:
+        raise HTTPException(429, "L'assistant est très sollicité : réessayez dans un instant.")
+    except (anthropic.APIConnectionError, anthropic.APIStatusError):
+        raise HTTPException(503, "L'assistant est momentanément indisponible.")
+    finally:
+        tracing.flush()
+    chunks = [] if state.get("refused") else state.get("chunks", [])
+    return AskResponse(answer=state["answer"],
+                       sources=[Source(n=i, title=c.title) for i, c in enumerate(chunks, 1)],
+                       usedLiveData=bool(state.get("live")))
