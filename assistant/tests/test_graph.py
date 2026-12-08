@@ -106,7 +106,7 @@ def test_ollama_arrete_repli_sur_le_reglement():
 def test_tidy_retire_les_titres_de_sources_en_tete():
     from mawqif_assistant.graph import tidy
 
-    chunks = [c for c, _ in INDEX.search("tarif", 1)]
+    chunks = [c for c in INDEX.chunks if c.title == "Tarifs"]
     assert tidy("[1] Tarifs\n\nDeux heures coûtent 4 dinars [1].", chunks) == "Deux heures coûtent 4 dinars [1]."
 
 
