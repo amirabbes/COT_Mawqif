@@ -121,6 +121,9 @@ quand elle ne sert pas (le disque et l'IP restent facturés, quelques dollars).
 | Statut figé sur « Compilation et demarrage » | Normal 10 minutes la première fois. Au-delà, vérifier la mémoire (`free -m`) et le journal. |
 | `terraform apply` : droits refusés | L'utilisateur AWS configuré n'a pas assez de droits (voir « À faire une seule fois », point 1). |
 | `terraform init` modifie `.terraform.lock.hcl` | Normal sur un autre système : le commiter. |
+| `terraform output` impossible (autre ordinateur, pas d'état Terraform) | Mots de passe : console AWS → Systems Manager → Parameter Store → `/mawqif/seed_*_password` → « Show decrypted value ». Mise à jour : Run Command → document `mawqif-update` → instance `mawqif`. En ligne de commande : AWS CLI v2 puis `aws login` (connexion par le navigateur, sans clé d'accès). |
+| « Identifiants invalides » avec `driver12345` | Normal : en production les mots de passe sont aléatoires (voir ci-dessus). |
+| Page affichée mais « Serveur injoignable », certificat Fortinet | Le réseau filtre les domaines de DNS dynamique. Tester en 4G ou depuis un autre réseau. |
 
 ## Fichiers
 

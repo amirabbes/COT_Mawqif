@@ -295,7 +295,8 @@ Ces noms doivent être associés à l'adresse du serveur dans le fichier `hosts`
 Pour passer d'un mode à l'autre : `docker compose -f docker-compose.yml -f docker-compose.hosts.yml down` puis relancer l'autre mode
 (ou, du mode B vers le mode A : `docker compose up -d --remove-orphans`). Les données MongoDB sont conservées.
 
-**Comptes de test** (créés au démarrage par le service IAM ; à changer hors développement) :
+**Comptes de test en local** (créés au démarrage par le service IAM). Sur le serveur AWS, ces mots de passe ne
+marchent pas : Terraform y génère des mots de passe aléatoires (voir « Déployer sur AWS ») :
 
 | Compte | Mot de passe | Rôle |
 |---|---|---|
@@ -356,6 +357,23 @@ Version en ligne :
 | IAM | `https://iam.mawqif.abrdns.com/v1` |
 
 L'agent IA et Langfuse ne sont pas encore déployés : ils se testent en local (voir « Agent IA : testé en local »).
+
+À savoir pour la version en ligne :
+
+- **Mots de passe** : les comptes `admin`, `operator` et `driver` ont des mots de passe aléatoires, stockés chiffrés
+  dans AWS SSM (`/mawqif/seed_admin_password`, `/mawqif/seed_operator_password`, `/mawqif/seed_driver_password`).
+  On les lit avec `terraform output -raw driver_password` sur l'ordinateur qui a fait le déploiement, ou dans la
+  console AWS (Systems Manager → Parameter Store → « Show decrypted value »). Un compte automobiliste peut aussi
+  être créé par l'onglet « Inscription ».
+- **Mise à jour après un `git push`** : console AWS → Systems Manager → Run Command → document `mawqif-update` sur
+  l'instance `mawqif` (ou la commande `terraform output update_command`), puis suivre `/mawqif/status` dans Parameter
+  Store. Les deux PWA sont recompilées ; dans le navigateur, Ctrl+F5 si l'ancienne version reste affichée.
+- **Réseaux filtrés** : certains pare-feu d'entreprise ou d'école (FortiGuard / Fortinet, catégorie « Dynamic DNS »)
+  bloquent les domaines de DNS dynamique comme `abrdns.com`. La PWA s'affiche depuis son cache mais indique
+  « Serveur injoignable ». Tester depuis un autre réseau (partage de connexion 4G) ; solution durable : un vrai nom de
+  domaine, à renseigner dans la variable Terraform `domain`.
+- **Pousser des changements de `.github/workflows/`** : le jeton GitHub doit avoir le droit `workflow`, sinon le push
+  est refusé.
 
 
 ## Prochaines étapes
