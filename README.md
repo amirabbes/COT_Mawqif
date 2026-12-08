@@ -16,20 +16,22 @@ Une règle qu'on s'est fixée dès le départ : l'IA n'ouvre jamais la barrière
 
 Le cahier des charges est dans `docs/`.
 
-### Ce que fait la plateforme
+### Ce que vise la plateforme (cahier des charges)
 
 Côté exploitant (back-office) :
 - plan d'occupation et flux vidéo annoté
 - état de la barrière, compteur, ouverture manuelle
 - KPI (occupation, durée moyenne, rotation, incidents, recettes) et prédiction à quelques heures
-- alertes : parking complet, plaque refusée, mauvaise place, objet hors ligne
+- alertes : parking complet, plaque refusée, mauvaise place, objet hors ligne, tentative d'accès non autorisée
 
 Côté automobiliste (front-office) :
-- carte des parkings proches avec les places libres
+- parkings proches avec les places libres, itinéraire
 - réservation et entrée sans ticket
 - assistant qui répond à partir du règlement et des tarifs
 
-Les deux interfaces sont des PWA, utilisables hors connexion.
+Les deux interfaces sont des PWA, installables et consultables hors connexion.
+
+L'état réel de chaque point est donné dans [Avancement](#avancement-par-rapport-au-cahier-des-charges).
 
 ### Déroulement pour un véhicule
 
@@ -59,34 +61,106 @@ sequenceDiagram
 
 ---
 
+## Avancement par rapport au cahier des charges
+
+✅ fait · 🟡 partiel · ⏳ prévu · 🔄 remplacé par un autre choix (justifié ci-dessous)
+
+### Fonctions
+
+| Exigence | Statut | Réalisation |
+|---|:---:|---|
+| Plan d'occupation en temps réel | ✅ | `ParkingLot.tsx`, diffusion WebSocket |
+| État de la barrière, compteur | ✅ | plan animé, compteur de places libres |
+| Commande manuelle de la barrière | ✅ | REST → commande signée HMAC-SHA256 → MQTT → accusé ; rôle OPERATOR |
+| Alertes : parking complet, plaque refusée, mauvaise place, objet hors ligne | ✅ | `AlertManager` ; « objet hors ligne » levée automatiquement (Last Will MQTT) |
+| Alerte « tentative d'accès non autorisée » | ⏳ | |
+| Décision d'accès automatique (capacité, réservation, liste noire) | ⏳ | événements `vehicle_entered` reçus et journalisés, règles à écrire |
+| Sortie : relecture de plaque, calcul de la durée | 🟡 | événement `vehicle_exited` reçu, durée non calculée |
+| Réservation | ✅ | création, consultation, annulation (automobiliste et exploitant) |
+| Parkings avec places libres, itinéraire | 🟡 | liste des parkings et lien d'itinéraire, pas de carte |
+| Entrée sans ticket | ⏳ | dépend de la décision d'accès automatique |
+| KPI : taux d'occupation | 🟡 | courbe `OccupancyChart.tsx` |
+| KPI : durée moyenne, rotation, incidents, recettes | ⏳ | |
+| Prédiction de l'occupation | ⏳ | |
+| Flux vidéo annoté | ⏳ | |
+| Preuve horodatée d'un mauvais stationnement | 🟡 | alerte horodatée, pas encore d'image |
+| Journal d'audit | ✅ | commandes de barrière tracées, journal des événements |
+| 2 PWA installables, consultables hors connexion | ✅ | `vite-plugin-pwa`, bandeau hors connexion |
+
+### Technologies et sécurité
+
+| Exigence | Statut | Réalisation |
+|---|:---:|---|
+| Jakarta EE 11 sur WildFly, API REST, temps réel | ✅ | `middleware/` : `api-1.0.war`, `iam-1.0.war`, WebSocket |
+| MongoDB | ✅ | |
+| MQTT (Mosquitto) en TLS 1.3 | ✅ | `infra/mosquitto/` |
+| Cloud IaaS | ✅ | AWS EC2, décrit en Terraform (`deploy/aws/`) |
+| CI/CD GitHub Actions | ✅ | `.github/workflows/ci.yml` |
+| HTTPS TLS 1.3 | ✅ | certificats Let's Encrypt |
+| OAuth 2.0, jetons d'accès | ✅ | service IAM : JWT, refresh token, rôles et scopes |
+| Keycloak / OIDC | 🔄 | remplacé par notre service IAM (voir ci-dessous) ; OIDC non implémenté |
+| Nginx | 🔄 | remplacé par Caddy (voir ci-dessous) |
+| Node-RED | 🟡 | conteneur optionnel (`--profile gateway`), pas encore de flux |
+| CoAP / DTLS 1.2 | ⏳ | |
+| mTLS avec certificats X.509 | ⏳ | une autorité de certification de test existe, utilisée pour le TLS du broker |
+| Raspberry Pi, caméras, vision, lecture de plaque | ⏳ | remplacés pour l'instant par le simulateur (`simulator/`) |
+| Assistant IA (RAG, LangGraph) | ⏳ | |
+| LLMOps Langfuse | ⏳ | |
+
+### Choix différents du cahier des charges
+
+- **Service IAM maison au lieu de Keycloak** : un WAR léger (`iam-1.0.war`) déployé sur le même WildFly, qui émet des JWT
+  vérifiés par l'API. Il consomme beaucoup moins de mémoire que Keycloak sur un petit serveur, et nous en maîtrisons tout le code.
+- **Caddy au lieu de Nginx** : Caddy obtient et renouvelle seul les certificats Let's Encrypt, sans script supplémentaire.
+
+---
+
 ## Conception technique
 
 ### Architecture
 
 Quatre couches : objets sur le terrain, passerelle IoT (Raspberry Pi), cloud IaaS, clients PWA.
-
-<!-- À COMPLÉTER : insérer ici votre schéma d'architecture (image dessinée par vous
-dans docs/, ou le diagramme mermaid de l'équipe) -->
+Le détail de l'architecture est dans [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), et les contrats d'échange
+(API REST, messages MQTT) dans [`docs/contracts/`](docs/contracts/).
 
 ### Sécurité
 
-Côté sécurité on vise du Zero Trust : DTLS 1.2 pour CoAP, TLS 1.3 pour HTTPS, mTLS avec certificats X.509, OAuth 2.0 / OIDC via Keycloak, commandes de barrière signées et journal d'audit.
+Objectif du cahier des charges : une architecture Zero Trust (DTLS 1.2 pour CoAP, TLS 1.3, mTLS X.509, OAuth 2.0 / OIDC,
+commandes signées, journal d'audit).
+
+Déjà en place : HTTPS TLS 1.3, MQTT en TLS 1.3 avec identifiant et mot de passe, jetons JWT avec rôles (ADMIN, OPERATOR, DRIVER)
+et scopes, commandes de barrière signées (HMAC-SHA256, expiration de 10 s), traçabilité des commandes, secrets stockés
+dans AWS SSM Parameter Store. Le reste est indiqué dans le tableau d'avancement.
 
 ### Technologies
 
 | Partie | Choix |
 |---|---|
-| Passerelle | Raspberry Pi OS, CoAP, MQTT (Mosquitto), Node-RED |
-| Backend | Jakarta EE 11, WildFly : deux WAR, `api-1.0.war` (API REST + WebSocket) et `iam-1.0.war` (identités, JWT) |
+| Passerelle | prévu : Raspberry Pi OS, CoAP, Node-RED ; aujourd'hui : simulateur Python |
+| Messagerie | MQTT (Mosquitto, TLS 1.3) |
+| Middleware | Jakarta EE 11, WildFly : deux WAR, `api-1.0.war` (API REST + WebSocket) et `iam-1.0.war` (identités, JWT) |
 | Base de données | MongoDB |
-| Sécurité | service IAM (OAuth 2.0, JWT), Nginx (TLS 1.3), mTLS |
-| LLMOps | RAG, LangGraph, Langfuse |
-| Frontend | 2 PWA |
-| CI/CD | GitHub Actions |
+| Sécurité | service IAM (OAuth 2.0, JWT), Caddy (HTTPS TLS 1.3) |
+| LLMOps | prévu : RAG, LangGraph, Langfuse |
+| Frontend | 2 PWA (React, Vite) |
+| Cloud et CI/CD | AWS EC2 (Terraform), GitHub Actions |
 
+### Organisation du dépôt
+
+```
+middleware/      backend Java : core (commun), iam (comptes, JWT), api (REST, WebSocket, MQTT)
+frontend/        admin-app (PWA exploitant), driver-app (PWA automobiliste)
+simulator/       simulateur des objets IoT (Python)
+infra/           configuration locale : Mosquitto, scripts WildFly de l'enseignant, certificats de test
+deploy/aws/      déploiement en production : Terraform, scripts du serveur, Caddy
+tests/           tests de bout en bout (REST Client, MongoDB)
+scripts/         démonstration du pipeline MQTT
+docs/            cahier des charges, architecture, contrats API et MQTT
+```
+
+---
 
 ## Prise en main
-
 
 ### Lancer le projet
 
@@ -106,18 +180,28 @@ bash infra/setup-dev.sh         # certificats de test du broker MQTT (Git Bash ;
 
 Le backend est composé de **deux services WildFly** (deux WAR) : l'API (`api-1.0.war`) et l'IAM (`iam-1.0.war`, connexion et comptes), compilés depuis `middleware/`.
 Le service `api-builder` du Compose les compile dans un conteneur Maven et les dépose dans `middleware/deployments` ; WildFly les déploie tout seul.
+Une seule instance WildFly (une JVM, mode standalone) héberge les deux WAR.
 Il y a deux façons de lancer le projet (un seul à la fois) :
 
 **Mode A — développement** (frontends lancés par Vite, tout accessible par l'adresse IP du serveur) :
 
 ```powershell
 docker compose up -d
-cd frontend\driver-app; npm install; npm run dev      # PWA automobiliste  http://localhost:5173
-cd frontend\admin-app;  npm install; npm run dev      # PWA exploitant     http://localhost:5174
 python simulator\simulator.py                          # faux capteurs (facultatif)
 ```
 
+Puis, dans deux autres terminaux :
+
+```powershell
+cd frontend\driver-app; npm install; npm run dev       # PWA automobiliste  http://localhost:5173
+```
+
+```powershell
+cd frontend\admin-app; npm install; npm run dev        # PWA exploitant     http://localhost:5174
+```
+
 API : `http://localhost:8081/api/v1` — IAM : `http://localhost:8081/iam/v1` — WebSocket : `ws://localhost:8081/api/ws/{driver|admin}`.
+MongoDB : `mongodb://<MONGO_USER>:<MONGO_PASSWORD>@localhost:27018/cot_db?authSource=admin` (port **27018** sur la machine).
 
 **Mode B — « WildFly sert tout » (consigne de l'enseignant)** : WildFly sert lui-même les deux PWA, l'API et l'IAM, chacun sur son nom de
 domaine (hôtes virtuels Undertow), grâce aux scripts `infra/wildfly/cli/*.cli` (`default-host.cli`, `add-host.cli`, `add-api.cli`, fournis
@@ -156,7 +240,15 @@ Pour passer d'un mode à l'autre : `docker compose -f docker-compose.yml -f dock
 | `operator` | `operator12345` | OPERATOR : alertes, objets, barrière, toutes les réservations |
 | `driver` | `driver12345` | DRIVER : consulter les parkings, ses propres réservations |
 
-#### 3. Héberger sur le réseau local et s'y connecter depuis d'autres appareils
+#### 3. Tester le pipeline de bout en bout
+
+- `tests/pipeline.http` (extension VS Code « REST Client ») : santé des services, connexion des trois rôles, parkings, réservations,
+  objets, commande signée de la barrière (et refus pour un DRIVER), alertes. Les requêtes s'envoient dans l'ordre ; les jetons sont réutilisés automatiquement.
+- `scripts/demo-mqtt-pipeline.sh` (Git Bash) : publie des messages MQTT de test (objets en ligne, entrée d'un véhicule, place occupée, alerte)
+  directement dans le conteneur Mosquitto.
+- `tests/mongodb-playground.mongodb.js` (extension VS Code « MongoDB ») : affiche le contenu de chaque collection.
+
+#### 4. Héberger sur le réseau local et s'y connecter depuis d'autres appareils
 
 Sur le **serveur** (l'ordinateur qui exécute Docker) :
 
@@ -182,12 +274,21 @@ Si un appareil n'arrive pas à se connecter : vérifier qu'il est sur le même r
 peut changer d'un réseau à l'autre : refaire `ipconfig` et utiliser la nouvelle (rien d'autre à reconfigurer ; en mode B, mettre à jour le fichier `hosts`).
 Le serveur n'a pas de HTTPS : ne l'exposer que sur un réseau de confiance et changer les mots de passe de `.env`.
 
-#### 4. Déployer sur AWS
+#### 5. Déployer sur AWS
 
-Le déploiement complet sur AWS (serveur EC2, HTTPS Let's Encrypt, nom DuckDNS, secrets générés, sauvegardes) est décrit en Terraform :
-voir [`deploy/aws/README.md`](deploy/aws/README.md). Trois valeurs à renseigner, puis `terraform apply`.
+Le déploiement complet sur AWS (serveur EC2, HTTPS Let's Encrypt par Caddy, domaine ClouDNS, secrets générés et stockés dans SSM, sauvegardes)
+est décrit en Terraform : voir [`deploy/aws/README.md`](deploy/aws/README.md). Trois valeurs à renseigner, puis `terraform apply`.
 
-#### 5. Autre domaine (sans Terraform)
+Version en ligne :
+
+| Site | Adresse |
+|---|---|
+| PWA automobiliste | `https://www.mawqif.abrdns.com` |
+| PWA exploitant | `https://admin.mawqif.abrdns.com` |
+| API REST | `https://api.mawqif.abrdns.com/v1` |
+| IAM | `https://iam.mawqif.abrdns.com/v1` |
+
+#### 6. Autre domaine (sans Terraform)
 
 Renseigner `infra/wildfly/*-prod.properties` (remplacer `your-domain.tld`), lancer le mode B avec `WF_ENV=prod`, `CORS_ENABLED=false`
 (WildFly ajoute alors lui-même les en-têtes CORS pour les origines `https://`), `IAM_JWT_SECRET` (même clé pour `iam` et `api`),
@@ -197,4 +298,4 @@ Renseigner `infra/wildfly/*-prod.properties` (remplacer `your-domain.tld`), lanc
 
 ## Licence
 
-Projet académique COT, SUP'COM 2026/2027...
+Projet académique réalisé dans le cadre du module Cloud of Things, SUP'COM, année universitaire 2026/2027.
