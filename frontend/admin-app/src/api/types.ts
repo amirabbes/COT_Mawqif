@@ -39,6 +39,17 @@ export interface Thing {
   lastDatum: string | null
 }
 
+/** Thing Description W3C (TD 1.1) : seuls les champs affichés sont typés. */
+export interface ThingDescription {
+  id: string
+  title: string
+  description?: string
+  properties?: Record<string, { title?: string; description?: string }>
+  actions?: Record<string, { title?: string; description?: string }>
+  events?: Record<string, { title?: string; description?: string }>
+  [key: string]: unknown
+}
+
 export interface Alert {
   id: string
   parkingId: string

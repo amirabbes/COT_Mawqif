@@ -37,6 +37,8 @@ services:
     ports: !override []
     environment:
       COMMAND_SIGNING_KEY: ${COMMAND_SIGNING_KEY:?COMMAND_SIGNING_KEY manquant dans .env}
+      # Web of Things : adresse publique (HTTPS, Caddy) annoncée dans les Thing Descriptions
+      WOT_API_BASE: https://api.${DOMAIN}/v1/
 
   mongodb:
     ports: !override []

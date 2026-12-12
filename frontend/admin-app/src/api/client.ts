@@ -1,6 +1,6 @@
 import type {
   Alert, BlacklistEntry, Command, CreateReservationRequest, Evidence, ExplainResponse, Forecast, Identity, Me, Parking, Problem, Reservation, Slot, SlotState, Stats,
-  Report, Thing, TokenResponse, Visit, VisitStatus,
+  Report, Thing, ThingDescription, TokenResponse, Visit, VisitStatus,
 } from './types'
 
 // Deux services : l'API (api-1.0.war) et l'IAM (iam-1.0.war : connexion, comptes, /auth/me).
@@ -224,6 +224,9 @@ export const api = {
 
   listThings: (filter: { parkingId?: string; state?: 'online' | 'offline' } = {}) =>
     request<Thing[]>(`/things${query(filter)}`),
+  // Web of Things : Thing Description W3C (TD 1.1) de l'objet
+  thingDescription: (thingId: string) =>
+    request<ThingDescription>(`/things/${enc(thingId)}/td`),
 
   listAlerts: (filter: { parkingId?: string; status?: 'open' | 'acknowledged'; limit?: number } = {}) =>
     request<Alert[]>(`/alerts${query(filter)}`),

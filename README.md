@@ -107,6 +107,7 @@ sequenceDiagram
 | Keycloak / OIDC | 🔄 | remplacé par notre service IAM (voir ci-dessous) ; OIDC non implémenté |
 | Nginx | 🔄 | remplacé par Caddy (voir ci-dessous) |
 | Node-RED | ✅ | passerelle (`docker compose --profile gateway up -d`) : flux versionnés `infra/nodered/flows` ; règles en périphérie (occupation locale, parking complet, barrière bloquée, messages hors contrat), statut en ligne / hors ligne par Last Will ; n'envoie jamais de commande |
+| Web of Things : Thing Descriptions W3C | ✅ | une TD 1.1 (JSON-LD) par objet : `GET /things/{id}/td` et annuaire `GET /things/descriptions` ; propriétés, événements (formulaires MQTT, vocabulaire `mqv`) et action « ouvrir » de la barrière (formulaire HTTP vers le backend, seul à commander) ; `ThingDescriptions` (testé avec JUnit), bouton « Thing Description » de l'onglet Objets. Indépendant du matériel : objet simulé et objet réel ont la même description |
 | CoAP / DTLS 1.2 | ⏳ | |
 | mTLS avec certificats X.509 | ⏳ | une autorité de certification de test existe, utilisée pour le TLS du broker |
 | Raspberry Pi, caméras, vision, lecture de plaque | ⏳ | remplacés pour l'instant par le simulateur (`simulator/`) |

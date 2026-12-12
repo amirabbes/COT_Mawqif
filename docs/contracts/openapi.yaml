@@ -308,6 +308,43 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Thing" }
         "404": { $ref: "#/components/responses/Problem" }
+  /things/descriptions:
+    get:
+      tags: [things]
+      summary: Web of Things — annuaire des Thing Descriptions
+      description: Une Thing Description W3C (TD 1.1) par objet ; mêmes filtres que `GET /things`.
+      parameters:
+        - name: parkingId
+          in: query
+          schema: { type: string }
+        - name: state
+          in: query
+          schema: { $ref: "#/components/schemas/ThingState" }
+      responses:
+        "200":
+          description: Les Thing Descriptions
+          content:
+            application/td+json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ThingDescription" }
+  /things/{thingId}/td:
+    get:
+      tags: [things]
+      summary: Web of Things — Thing Description W3C de l'objet
+      description: |
+        Thing Description W3C (TD 1.1, JSON-LD) : propriétés, actions et événements de l'objet,
+        avec leurs formulaires HTTP (cette API) et MQTT (contrat `mqtt-contract.md`, vocabulaire `mqv`).
+        Seule la barrière a une action (`ouvrir`), qui passe par `POST /parkings/{parkingId}/barrier/open`.
+      parameters:
+        - $ref: "#/components/parameters/ThingId"
+      responses:
+        "200":
+          description: La Thing Description
+          content:
+            application/td+json:
+              schema: { $ref: "#/components/schemas/ThingDescription" }
+        "404": { $ref: "#/components/responses/Problem" }
   /alerts:
     get:
       tags: [alerts]
@@ -697,6 +734,22 @@ components:
         state: { $ref: "#/components/schemas/SlotState" }
         plate: { type: [string, "null"] }
         updatedAt: { type: [string, "null"], format: date-time }
+    ThingDescription:
+      type: object
+      description: Thing Description W3C (https://www.w3.org/TR/wot-thing-description11/)
+      required: ["@context", id, title, securityDefinitions, security]
+      properties:
+        "@context": {}
+        id: { type: string, example: "urn:mawqif:thing:barriere" }
+        title: { type: string }
+        description: { type: string }
+        base: { type: string, format: uri }
+        securityDefinitions: { type: object }
+        security: { type: array, items: { type: string } }
+        properties: { type: object }
+        actions: { type: object }
+        events: { type: object }
+        links: { type: array, items: { type: object } }
     Thing:
       type: object
       required: [id, type, state]
