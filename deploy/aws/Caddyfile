@@ -15,5 +15,11 @@ www.{$DOMAIN}, admin.{$DOMAIN}, api.{$DOMAIN}, iam.{$DOMAIN} {
 }
 
 {$DOMAIN} {
-	redir https://www.{$DOMAIN}{uri} permanent
+	# Objets distants (Raspberry Pi) : MQTT sur WebSocket, chiffré par ce certificat (port 443).
+	handle /mqtt {
+		reverse_proxy mosquitto:9001
+	}
+	handle {
+		redir https://www.{$DOMAIN}{uri} permanent
+	}
 }

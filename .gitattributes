@@ -4,3 +4,6 @@
 *.tftpl text eol=lf
 deploy/aws/Caddyfile text eol=lf
 docker-compose*.yml text eol=lf
+*.service text eol=lf
+gateway/** text eol=lf
+infra/mosquitto/* text eol=lf

@@ -50,13 +50,16 @@ public class ThingManager {
                 .orElseThrow(() -> new EntityNotFoundException("Objet introuvable : " + thingId));
     }
 
-    /** things/<thingId>/status : {"state":"online"|"offline"}. */
+    /** things/<thingId>/status : {"state":"online"|"offline", "parking": facultatif}. */
     public void updateStatus(String thingId, String s) {
-        var state = parse(s).getString("state", Thing.OFFLINE);
+        var json = parse(s);
+        var state = json.getString("state", Thing.OFFLINE);
+        var parkingId = json.getString("parking", null);
         var thing = thingRepository.findById(thingId).map(Versions::bump).orElseGet(() -> Thing.of(thingId));
         var wasOnline = Thing.ONLINE.equals(thing.getState());
         thing.setState(state);
         thing.setLastSeen(Instant.now());
+        if (parkingId != null) thing.setParkingId(parkingId);
         thingRepository.save(thing);
         webSocketManager.broadcast("thing_status", ThingDto.from(thing), WebSocketManager.ADMIN);
 

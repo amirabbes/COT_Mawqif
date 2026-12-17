@@ -40,6 +40,7 @@ MONGO_USER=mawqif
 MONGO_PASSWORD=${p[mongo_password]}
 MQTT_USER=mawqif
 MQTT_PASSWORD=${p[mqtt_password]}
+MQTT_GATEWAY_PASSWORD=${p[mqtt_gateway_password]:-}
 TRUSTSTORE_PASSWORD=${p[truststore_password]}
 IAM_JWT_SECRET=${p[jwt_secret]}
 COMMAND_SIGNING_KEY=${p[command_signing_key]}
@@ -107,9 +108,15 @@ ENV
     docker volume rm mawqif_wildfly_conf
   fi
 
+  install_buildx
+
   # --- Pile complète : compilation des WAR et des frontends, scripts .cli, WildFly, MongoDB, Mosquitto, Caddy ---
   status "Compilation et demarrage (5 a 10 minutes la premiere fois)"
   docker compose -f docker-compose.yml -f docker-compose.hosts.yml -f docker-compose.aws.yml up -d --remove-orphans
+
+  # Caddyfile et mosquitto.conf sont des fichiers montés : « up » ne recrée pas le conteneur quand seul leur contenu
+  # change après un git pull. Le redémarrage les relit (le backend se reconnecte tout seul au broker).
+  docker compose -f docker-compose.yml -f docker-compose.hosts.yml -f docker-compose.aws.yml restart mosquitto caddy
 
   # --- Vérification de bout en bout : HTTPS valide sur les quatre sites ---
   status "Attente des sites en HTTPS (certificats Let's Encrypt)"
@@ -135,6 +142,25 @@ ENV
     echo ">>> Un des sites ne repond pas encore en HTTPS."
     exit 1
   fi
+}
+
+# Docker d'Amazon Linux fournit un buildx trop ancien pour « compose build » : on installe la version officielle.
+install_buildx() {
+  local min=0.17.0 version=v0.19.3 have arch dir=/usr/local/lib/docker/cli-plugins tmp file
+  have="$(docker buildx version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || true)"
+  if [ -n "$have" ] && [ "$(printf '%s\n%s\n' "$min" "$have" | sort -V | head -1)" = "$min" ]; then
+    return 0
+  fi
+  case "$(uname -m)" in x86_64) arch=amd64 ;; aarch64) arch=arm64 ;; *) echo "Architecture non geree"; return 1 ;; esac
+  file="buildx-$version.linux-$arch"
+  tmp="$(mktemp -d)"
+  echo ">>> Installation de buildx $version (version presente : ${have:-aucune})"
+  curl -fsSL -o "$tmp/$file" "https://github.com/docker/buildx/releases/download/$version/$file"
+  curl -fsSL -o "$tmp/checksums.txt" "https://github.com/docker/buildx/releases/download/$version/checksums.txt"
+  (cd "$tmp" && grep -E "[ *]$file\$" checksums.txt | sha256sum -c -)
+  install -D -m 755 "$tmp/$file" "$dir/docker-buildx"
+  rm -rf "$tmp"
+  docker buildx version
 }
 
 # Minuteur ClouDNS et redémarrage de WildFly après un reboot de la machine.

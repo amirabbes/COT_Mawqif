@@ -65,6 +65,9 @@ Exemples :
 
 ## Statut et Last Will
 
+Le statut peut porter `"parking":"parking-1"` (facultatif) : l'objet est alors rattaché à ce parking, et sa
+coupure lève l'alerte dans ce parking.
+
 Chaque objet publie `{"state":"online"}` (retenu) à la connexion et déclare un *Last Will* `{"state":"offline"}` sur son propre topic `status`. Le backend passe alors l'objet à `offline` et lève une alerte `thing_offline`.
 
 ## Commande de barrière (backend → objet)
