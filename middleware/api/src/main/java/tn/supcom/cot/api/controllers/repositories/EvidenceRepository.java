@@ -7,8 +7,6 @@ import org.bson.Document;
 import org.bson.types.Binary;
 import tn.supcom.cot.api.entities.Evidence;
 
-import java.util.Date;
-
 @Dependent
 public class EvidenceRepository extends AbstractMongoRepository<Evidence> {
 
@@ -25,10 +23,8 @@ public class EvidenceRepository extends AbstractMongoRepository<Evidence> {
         var data = d.get("data", Binary.class);
         e.setData(data == null ? new byte[0] : data.getData());
         e.setSha256(d.getString("sha256"));
-        var captured = d.getDate("capturedAt");
-        e.setCapturedAt(captured == null ? null : captured.toInstant());
-        var received = d.getDate("receivedAt");
-        e.setReceivedAt(received == null ? null : received.toInstant());
+        e.setCapturedAt(instant(d.getDate("capturedAt")));
+        e.setReceivedAt(instant(d.getDate("receivedAt")));
         return e;
     }
 
@@ -38,7 +34,7 @@ public class EvidenceRepository extends AbstractMongoRepository<Evidence> {
                 .append("contentType", e.getContentType())
                 .append("data", new Binary(e.getData()))
                 .append("sha256", e.getSha256())
-                .append("capturedAt", e.getCapturedAt() == null ? null : Date.from(e.getCapturedAt()))
-                .append("receivedAt", e.getReceivedAt() == null ? null : Date.from(e.getReceivedAt()));
+                .append("capturedAt", date(e.getCapturedAt()))
+                .append("receivedAt", date(e.getReceivedAt()));
     }
 }

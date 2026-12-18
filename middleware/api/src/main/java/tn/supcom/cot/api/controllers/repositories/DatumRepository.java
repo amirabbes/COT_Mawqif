@@ -6,8 +6,6 @@ import jakarta.inject.Inject;
 import org.bson.Document;
 import tn.supcom.cot.api.entities.Datum;
 
-import java.util.Date;
-
 @Dependent
 public class DatumRepository extends AbstractMongoRepository<Datum> {
 
@@ -24,19 +22,17 @@ public class DatumRepository extends AbstractMongoRepository<Datum> {
         datum.setEvent(document.getString("event"));
         datum.setParkingId(document.getString("parkingId"));
         datum.setPayload(document.getString("payload"));
-        var receivedAt = document.getDate("receivedAt");
-        datum.setReceivedAt(receivedAt == null ? null : receivedAt.toInstant());
+        datum.setReceivedAt(instant(document.getDate("receivedAt")));
         return datum;
     }
 
     @Override
     protected Document toDocument(Datum datum) {
-        var document = baseDocument(datum)
+        return baseDocument(datum)
                 .append("thingId", datum.getThingId())
                 .append("event", datum.getEvent())
                 .append("parkingId", datum.getParkingId())
                 .append("payload", datum.getPayload())
-                .append("receivedAt", datum.getReceivedAt() == null ? null : Date.from(datum.getReceivedAt()));
-        return document;
+                .append("receivedAt", date(datum.getReceivedAt()));
     }
 }

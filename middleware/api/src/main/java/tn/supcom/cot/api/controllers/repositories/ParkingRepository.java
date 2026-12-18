@@ -6,8 +6,6 @@ import jakarta.inject.Inject;
 import org.bson.Document;
 import tn.supcom.cot.api.entities.Parking;
 
-import java.util.Date;
-
 @Dependent
 public class ParkingRepository extends AbstractMongoRepository<Parking> {
 
@@ -26,8 +24,7 @@ public class ParkingRepository extends AbstractMongoRepository<Parking> {
         parking.setTotalSlots(document.getInteger("totalSlots", 0));
         parking.setFreeSlots(document.getInteger("freeSlots", 0));
         parking.setBarrierState(document.getString("barrierState"));
-        var updatedAt = document.getDate("updatedAt");
-        parking.setUpdatedAt(updatedAt == null ? null : updatedAt.toInstant());
+        parking.setUpdatedAt(instant(document.getDate("updatedAt")));
         return parking;
     }
 
@@ -40,6 +37,6 @@ public class ParkingRepository extends AbstractMongoRepository<Parking> {
                 .append("totalSlots", parking.getTotalSlots())
                 .append("freeSlots", parking.getFreeSlots())
                 .append("barrierState", parking.getBarrierState())
-                .append("updatedAt", parking.getUpdatedAt() == null ? null : Date.from(parking.getUpdatedAt()));
+                .append("updatedAt", date(parking.getUpdatedAt()));
     }
 }

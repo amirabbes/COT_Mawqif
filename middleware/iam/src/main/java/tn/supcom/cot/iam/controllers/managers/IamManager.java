@@ -22,9 +22,13 @@ import tn.supcom.cot.core.security.Role;
 import tn.supcom.cot.core.security.Scopes;
 
 import java.time.Duration;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.logging.Logger;
 import java.util.regex.Pattern;
@@ -38,6 +42,9 @@ public class IamManager {
     private static final Logger LOG = Logger.getLogger(IamManager.class.getName());
     private static final String DEFAULT_SECRET = JwtService.DEV_SECRET;
     private static final Pattern USERNAME = Pattern.compile("[a-z0-9._@-]{3,50}");
+    /** Anti-force brute : 10 échecs par compte et par client sur 5 minutes (mémoire de l'instance). */
+    private static final int MAX_FAILURES = 10;
+    private static final Duration FAILURE_WINDOW = Duration.ofMinutes(5);
 
     public record TokenResult(String accessToken, String refreshToken, long expiresIn, String scope) {}
 
@@ -52,6 +59,8 @@ public class IamManager {
     private boolean enabled;
     /** Hash factice pour que "utilisateur inconnu" et "mauvais mot de passe" prennent le même temps. */
     private String dummyHash;
+    /** Échecs récents (nanoTime) par couple client|nom d'utilisateur. */
+    private final Map<String, Deque<Long>> failures = new HashMap<>();
 
     @PostConstruct
     void init() {
@@ -78,10 +87,16 @@ public class IamManager {
     public TokenResult passwordGrant(String clientId, String clientSecret, String username, String password, String requestedScope) {
         var tenant = authenticateClient(clientId, clientSecret);
         if (!tenant.supports("password")) throw new BadRequestException("unsupported_grant_type");
+        var throttleKey = tenant.getName() + '|' + normalize(username);
+        checkThrottle(throttleKey);
         var identity = username == null ? Optional.<Identity>empty() : identities.findByUsername(normalize(username));
         // Même travail de hachage que l'utilisateur existe ou non.
         boolean ok = PasswordHasher.verify(password == null ? "" : password, identity.map(Identity::getPasswordHash).orElse(dummyHash));
-        if (identity.isEmpty() || !ok) throw new NotAuthorizedException("Identifiants invalides.", "Bearer");
+        if (identity.isEmpty() || !ok) {
+            recordFailure(throttleKey);
+            throw new NotAuthorizedException("Identifiants invalides.", "Bearer");
+        }
+        clearFailures(throttleKey);
         var who = identity.get();
         requireAllowedRole(tenant, who);
 
@@ -214,5 +229,25 @@ public class IamManager {
 
     private static String normalize(String username) {
         return username == null ? "" : username.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private synchronized void checkThrottle(String key) {
+        var attempts = failures.get(key);
+        if (attempts == null) return;
+        var cutoff = System.nanoTime() - FAILURE_WINDOW.toNanos();
+        while (!attempts.isEmpty() && attempts.peekFirst() < cutoff) attempts.pollFirst();
+        if (attempts.isEmpty()) failures.remove(key);
+        else if (attempts.size() >= MAX_FAILURES) {
+            throw new ClientErrorException("Trop de tentatives de connexion. Réessayer dans quelques minutes.", 429);
+        }
+    }
+
+    private synchronized void recordFailure(String key) {
+        if (failures.size() > 10_000) failures.clear(); // borne mémoire simple
+        failures.computeIfAbsent(key, k -> new ArrayDeque<>()).addLast(System.nanoTime());
+    }
+
+    private synchronized void clearFailures(String key) {
+        failures.remove(key);
     }
 }

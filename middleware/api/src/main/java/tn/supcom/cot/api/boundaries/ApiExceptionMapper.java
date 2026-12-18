@@ -1,5 +1,6 @@
 package tn.supcom.cot.api.boundaries;
 
+import jakarta.json.JsonException;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
@@ -27,7 +28,7 @@ public class ApiExceptionMapper implements ExceptionMapper<Throwable> {
         } else if (e instanceof EntityNotFoundException) {
             status = 404;
             title = "Not Found";
-        } else if (e instanceof IllegalArgumentException) {
+        } else if (e instanceof IllegalArgumentException || isMalformedJson(e)) {
             status = 400;
             title = "Bad Request";
         } else if (e instanceof MqttException) {
@@ -38,6 +39,14 @@ public class ApiExceptionMapper implements ExceptionMapper<Throwable> {
             return problem(500, "Internal Server Error", "Erreur interne.");
         }
         return problem(status, title, e.getMessage());
+    }
+
+    /** Corps JSON illisible (souvent enveloppé dans une ProcessingException) : 400 et non 500. */
+    private static boolean isMalformedJson(Throwable e) {
+        for (var cause = e; cause != null; cause = cause.getCause()) {
+            if (cause instanceof JsonException) return true;
+        }
+        return false;
     }
 
     private static Response problem(int status, String title, String detail) {

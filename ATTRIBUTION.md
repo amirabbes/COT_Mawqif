@@ -55,6 +55,7 @@ Ce document est un livrable obligatoire devant être complété et mis à jour �
 | Renommage `backend/` → `middleware/` | Claude | Déplacement des modules Maven `core`, `iam` et `api`, mise à jour des chemins dans la CI, `.gitignore`, Docker Compose, scripts AWS, README et ARCHITECTURE ; port MongoDB publié sur 27018. |
 | Tests du pipeline backend  | Claude | `tests/pipeline.http` (REST Client : santé, connexion JWT des trois rôles, parkings/ETag, réservations, objets, commande signée de barrière et refus RBAC, alertes), `tests/mongodb-playground.mongodb.js` (état des collections), `scripts/demo-mqtt-pipeline.sh` (publication MQTT de bout en bout via le conteneur Mosquitto). |
 | Correctif changement de domaine sur AWS | Claude | Dans `provision.sh` : échec ClouDNS non bloquant si le domaine pointe déjà vers l'Elastic IP, et reconfiguration automatique de WildFly (suppression du volume `wildfly_conf`, scripts `.cli` rejoués) quand le domaine change ; correction de la détection du swap dans `bootstrap.sh`. |
+| Audit sécurité, interface et optimisation du code | Opencode DeepSeek V4.1 Flash 1214 | Revue du backend (limitation des tentatives de connexion dans l'IAM, corps JSON invalides renvoyés en 400, notifications cohérentes quand l'IAM est désactivée), de l'assistant (purge mémoire de la limitation de débit) et des deux PWA (styles, tailles, responsive, carte en mode sombre) ; simplification des dépôts MongoDB (conversions date/heure mutualisées), sans changement de fonctionnalités. |
 
 
 
@@ -99,7 +100,7 @@ Ce document est un livrable obligatoire devant être complété et mis à jour �
 En validant ce fichier sur notre dépôt GitHub, nous certifions sur l'honneur que les déclarations ci-dessus sont exactes, sincères et reflètent fidèlement notre processus de développement. Nous sommes conscients que la falsification de ce document ou la non-maîtrise technique du code déclaré comme "écrit par l'équipe" lors des soutenances entraînera une pénalité immédiate et sévère sur la note globale.
 
 *   [x] **Lu et approuvé par l'ensemble des membres de l'équipe.**
-*   **Date de dernière mise à jour :** 12 / 12 / 2026 
+*   **Date de dernière mise à jour :** 18 / 12 / 2026 
 
 ---
 

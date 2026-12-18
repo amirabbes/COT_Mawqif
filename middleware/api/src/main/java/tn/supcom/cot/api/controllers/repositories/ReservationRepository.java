@@ -7,7 +7,6 @@ import org.bson.Document;
 import tn.supcom.cot.api.entities.Reservation;
 
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.List;
 
 @Dependent
@@ -34,11 +33,10 @@ public class ReservationRepository extends AbstractMongoRepository<Reservation> 
         r.setPlate(d.getString("plate"));
         r.setOwnerId(d.getString("ownerId"));
         r.setOwnerName(d.getString("ownerName"));
-        r.setFrom(d.getDate("from").toInstant());
-        r.setTo(d.getDate("to").toInstant());
+        r.setFrom(instant(d.getDate("from")));
+        r.setTo(instant(d.getDate("to")));
         r.setStatus(d.getString("status"));
-        var created = d.getDate("createdAt");
-        r.setCreatedAt(created == null ? null : created.toInstant());
+        r.setCreatedAt(instant(d.getDate("createdAt")));
         return r;
     }
 
@@ -49,9 +47,9 @@ public class ReservationRepository extends AbstractMongoRepository<Reservation> 
                 .append("plate", r.getPlate())
                 .append("ownerId", r.getOwnerId())
                 .append("ownerName", r.getOwnerName())
-                .append("from", Date.from(r.getFrom()))
-                .append("to", Date.from(r.getTo()))
+                .append("from", date(r.getFrom()))
+                .append("to", date(r.getTo()))
                 .append("status", r.getStatus())
-                .append("createdAt", r.getCreatedAt() == null ? null : Date.from(r.getCreatedAt()));
+                .append("createdAt", date(r.getCreatedAt()));
     }
 }

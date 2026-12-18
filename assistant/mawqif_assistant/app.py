@@ -81,14 +81,13 @@ def llm() -> Llm | None:
 
 
 def token_of(authorization: str | None) -> str:
-    return authorization[7:] if authorization and authorization.startswith("Bearer ") else ""
+    return authorization[7:].strip() if authorization and authorization.startswith("Bearer ") else ""
 
 
 def caller_of(authorization: str | None) -> Caller:
     if not settings.auth_enabled:
         return Caller("anonymous", "anonymous")
-    token = authorization[7:] if authorization and authorization.startswith("Bearer ") else None
-    caller = verify(token, settings.jwt_secret, settings.jwt_issuer)
+    caller = verify(token_of(authorization) or None, settings.jwt_secret, settings.jwt_issuer)
     if caller is None:
         raise HTTPException(401, "Connectez-vous pour utiliser l'assistant.", headers={"WWW-Authenticate": "Bearer"})
     return caller
@@ -102,13 +101,22 @@ def check_rate(caller: Caller) -> None:
     now, calls = time.monotonic(), _calls[caller.subject]
     while calls and now - calls[0] > settings.rate_window_seconds:
         calls.popleft()
+    if not calls:
+        _calls.pop(caller.subject, None)
     if len(calls) >= settings.rate_limit:
         raise HTTPException(429, "Trop de questions d'affilée : réessayez dans quelques minutes.")
 
 
 def record_call(caller: Caller) -> None:
     """Seules les réponses rédigées par le modèle comptent : prix calculés, salutations... ne coûtent rien."""
-    _calls[caller.subject].append(time.monotonic())
+    now = time.monotonic()
+    if len(_calls) > 500:   # purge les comptes inactifs pour borner la mémoire
+        for subject, calls in list(_calls.items()):
+            while calls and now - calls[0] > settings.rate_window_seconds:
+                calls.popleft()
+            if not calls:
+                _calls.pop(subject, None)
+    _calls[caller.subject].append(now)
 
 
 def clean_history(turns: list[Turn]) -> list[dict[str, str]]:
