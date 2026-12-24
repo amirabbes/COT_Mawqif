@@ -9,7 +9,7 @@ Vérification automatique : `python simulator/check_contract.py`.
 
 - Même convention de topics que le backend du prof : `things/<objet>/status`, `things/<objet>/datum`, `alerts/<parking>/<type>`.
 - Charge utile : JSON UTF-8. Horodatage `ts` en ISO-8601 UTC (`2026-11-10T08:30:00Z`).
-- Les noms d'objets (`<thingId>`) sont stables : `camera-entree`, `camera-interieure`, `capteur-distance`, `barriere`, `passerelle`, `place-01` … `place-NN`.
+- Les noms d'objets (`<thingId>`) sont stables : `camera-entree`, `camera-interieure`, `capteur-distance`, `barriere`, `passerelle` (Raspberry Pi), `passerelle-nodered` (Node-RED), `passerelle-simulateur` (simulateur sans Node-RED), `place-01` … `place-NN`. Un nom = un seul émetteur, sinon les statuts se contredisent.
 - **Le backend est le seul à décider** (ouvrir la barrière, refuser une plaque). La passerelle et l'IA ne font que publier des observations.
 
 ## Topics
@@ -134,7 +134,7 @@ Elle **observe et signale** : elle ne publie jamais sur `things/<id>/cmd`.
 | Parking complet | `vehicle_entered` alors que toutes les places sont occupées | `alerts/<parking>/parking_full` `{plate, message, ts}` |
 | Barrière bloquée | `barrier_state` `open` sans `closed` dans les 30 s (`BARRIER_MAX_OPEN_S`) | `alerts/<parking>/thing_offline` `{thing: "barriere", message, ts}` |
 | Messages hors contrat | `datum` sans ses champs obligatoires ou d'événement inconnu | journal de la passerelle (onglet Debug), message non modifié |
-| Statut | connexion / déconnexion de Node-RED | `things/passerelle/status` retenu : `online` (naissance), `offline` (fermeture et Last Will) |
+| Statut | connexion / déconnexion de Node-RED | `things/passerelle-nodered/status` retenu : `online` (naissance), `offline` (fermeture et Last Will) |
 
 Sans Node-RED, le simulateur joue la passerelle (`--passerelle simulateur`, par défaut) ; avec Node-RED, lancer
 `python simulator/simulator.py --passerelle nodered` pour ne pas doubler les alertes.

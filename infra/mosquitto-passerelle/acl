@@ -12,12 +12,12 @@ pattern read things/%u/cmd
 user camera-interieure
 topic write alerts/+/wrong_parking
 
-# Node-RED : lit les mesures, publie ses alertes en périphérie et son propre statut (objet « passerelle »).
+# Node-RED : lit les mesures, publie ses alertes en périphérie et son propre statut (objet « passerelle-nodered »).
 # Il ne peut pas publier de commande : la barrière n'obéit qu'au backend.
 user passerelle-nodered
 topic read things/+/datum
 topic write alerts/+/+
-topic write things/passerelle/status
+topic write things/passerelle-nodered/status
 
 # Serveur CoAPS : republie les mesures et statuts des capteurs CoAP (il a vérifié leur identité DTLS)
 user coap-gateway

@@ -22,7 +22,7 @@ Règles (détail dans `docs/contracts/mqtt-contract.md`, section « Règles en p
 2. **Parking complet** : une plaque se présente alors que tout est occupé → `alerts/<parking>/parking_full`.
 3. **Barrière bloquée** : ouverte plus de 30 s → `alerts/<parking>/thing_offline` pour `barriere`.
 4. **Messages hors contrat** : signalés dans le journal de la passerelle.
-5. **Statut** : `things/passerelle/status` `online` à la connexion, `offline` à l'arrêt ou en cas de coupure (Last Will) :
+5. **Statut** : `things/passerelle-nodered/status` `online` à la connexion, `offline` à l'arrêt ou en cas de coupure (Last Will) :
    le backend lève alors une alerte « objet hors ligne ».
 
 Test réalisé : 3 places libres occupées puis une entrée → alerte `parking_full` de la passerelle ; barrière ouverte

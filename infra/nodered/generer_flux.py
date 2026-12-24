@@ -136,11 +136,11 @@ nodes = [
      # identité et limite ses topics (infra/mosquitto-passerelle/acl : il ne peut pas publier de commande).
      "usetls": True, "tls": "tls", "protocolVersion": "5", "keepalive": "30", "cleansession": True, "autoUnsubscribe": True,
      # Statut de la passerelle (contrat : things/<thingId>/status, retenu) ; Last Will = hors ligne -> alerte backend.
-     "birthTopic": "things/passerelle/status", "birthQos": "1", "birthRetain": "true",
+     "birthTopic": "things/passerelle-nodered/status", "birthQos": "1", "birthRetain": "true",
      "birthPayload": "{\"state\":\"online\",\"fw\":\"node-red\"}", "birthMsg": {},
-     "closeTopic": "things/passerelle/status", "closeQos": "1", "closeRetain": "true",
+     "closeTopic": "things/passerelle-nodered/status", "closeQos": "1", "closeRetain": "true",
      "closePayload": "{\"state\":\"offline\"}", "closeMsg": {},
-     "willTopic": "things/passerelle/status", "willQos": "1", "willRetain": "true",
+     "willTopic": "things/passerelle-nodered/status", "willQos": "1", "willRetain": "true",
      "willPayload": "{\"state\":\"offline\"}", "willMsg": {},
      "userProps": "", "sessionExpiry": ""},
     {"id": "tls", "type": "tls-config", "name": "mTLS passerelle-nodered",
@@ -150,7 +150,7 @@ nodes = [
     comment("c-intro", "Règles en périphérie (lire l'aide de l'onglet)",
             "1. Occupation locale à partir des capteurs de place\n2. Parking complet\n3. Barrière bloquée ouverte\n"
             "4. Messages hors contrat\n\nStatut de la passerelle : message de naissance « online » et Last Will "
-            "« offline » sur things/passerelle/status.", 210, 40),
+            "« offline » sur things/passerelle-nodered/status.", 210, 40),
 
     # --- démarrage : capacité et occupation lues sur l'API publique ---
     {"id": "start", "type": "inject", "z": TAB, "name": "au démarrage, puis toutes les 10 min",

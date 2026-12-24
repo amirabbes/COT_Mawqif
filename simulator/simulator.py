@@ -271,7 +271,7 @@ def connect(args) -> mqtt.Client:
         client.tls_set(ca_certs=str(args.ca), certfile=str(args.cert), keyfile=str(args.key),
                        cert_reqs=ssl.CERT_REQUIRED, tls_version=ssl.PROTOCOL_TLS_CLIENT)
     if args.passerelle == "simulateur":
-        client.will_set("things/passerelle/status", json.dumps({"state": "offline"}), qos=1)
+        client.will_set("things/passerelle-simulateur/status", json.dumps({"state": "offline"}), qos=1)
 
     connected = threading.Event()
     result = {}
@@ -340,7 +340,7 @@ def main() -> None:
     client.subscribe("things/+/cmd", qos=1)
     sim.heartbeat()
     if sim.gateway_rules:
-        sim.publish("things/passerelle/status", {"state": "online", "ts": now()})
+        sim.publish("things/passerelle-simulateur/status", {"state": "online", "ts": now()})
     else:
         print("Règles en périphérie et statut de la passerelle : Node-RED.")
     print("Simulation en cours (Ctrl+C pour arrêter)...")
@@ -358,7 +358,7 @@ def main() -> None:
         print("\nArrêt demandé.")
     finally:
         if sim.gateway_rules:
-            sim.publish("things/passerelle/status", {"state": "offline", "ts": now()})
+            sim.publish("things/passerelle-simulateur/status", {"state": "offline", "ts": now()})
         client.loop_stop()
         client.disconnect()
 
