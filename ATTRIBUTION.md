@@ -48,6 +48,11 @@ Ce document est un livrable obligatoire devant être complété et mis à jour �
 | Passerelle Node-RED (règles en périphérie) | Claude (Claude Code) | `infra/nodered/` : flux générés par `generer_flux.py` (occupation locale, parking complet, barrière bloquée, messages hors contrat, statut par Last Will), `settings.js` (identifiants MQTT lus dans l'environnement), service Docker Compose, option `--passerelle nodered` du simulateur. |
 | Web of Things : Thing Descriptions W3C | Claude (Claude Code) | `ThingDescriptions` (une Thing Description TD 1.1 en JSON-LD par objet : propriétés, événements avec formulaires MQTT, action « ouvrir » de la barrière vers le backend), routes `GET /things/{id}/td` et `GET /things/descriptions`, configuration `wot.mqtt.href` / `wot.api.base`, tests JUnit `ThingDescriptionsTest`, bouton « Thing Description » de l'onglet Objets (PWA exploitant), contrat OpenAPI ; validation des 15 TD avec le schéma JSON officiel W3C TD 1.1. |
 | Diagnostic du déploiement et procédures | Claude (Claude Code) | Analyse d'un site en ligne « injoignable » (certificat intercepté par un pare-feu Fortinet, catégorie « Dynamic DNS »), du refus de connexion en production (mots de passe aléatoires générés par Terraform), du push refusé (droit `workflow` du jeton GitHub) ; procédure de mise à jour sans Terraform (console AWS, `aws login`) ajoutée aux README. |
+| Passerelle CoAPS (CoAP / DTLS 1.2) | Claude (Claude Code) | `coap-gateway/` : serveur CoAP sur DTLS 1.2 (une clé par capteur dérivée d'un secret, contrôle de l'identité et des messages, republication sur MQTT, détection des capteurs muets), tests pytest, image Docker, job CI ; capteurs CoAP du simulateur ; formulaires CoAP des Thing Descriptions. |
+| File d'attente hors ligne | Claude (Claude Code) | `infra/mosquitto-passerelle/` : broker de la passerelle, pont MQTT persistant vers le cloud, état de la liaison (`bridges/<parking>/state`) et alerte de coupure côté backend ; tests de coupure et de redémarrage. |
+| mTLS X.509 et droits par identité | Claude (Claude Code) | `infra/setup-dev.sh` (certificats client par objet et par service), écouteurs TLS avec certificat obligatoire et ACL des deux brokers, certificat client du backend (`MqttManager`), de Node-RED, du simulateur et de la passerelle CoAPS ; tests de refus. |
+| Vision : lecture des plaques tunisiennes et flux annoté | Claude (Claude Code) | `vision/` : détection, lecture, suivi et vote sur plusieurs images, publication MQTT, flux MJPEG, tests pytest, image Docker, job CI ; panneau `CameraFeed.tsx` (PWA exploitant). Réentraînement du modèle OCR et scripts (`vision/entrainement/`). **Le texte des plaques (`etiquettes.csv`, 709 images) a été lu et saisi par l'IA à partir des photos**, pas par l'équipe. |
+| Correctif d'affichage de la PWA exploitant | Claude (Claude Code) | Page Passages et fil d'activité qui plantaient quand l'API n'envoie pas un champ vide (montant d'une voiture encore à l'intérieur). |
 | Documentation de l'avancement | Claude (Claude Code) | Mise à jour du README (tableau d'avancement, écarts justifiés au cahier des charges : modèle local au lieu d'une API LLM externe, Langfuse auto-hébergé), des README de l'assistant et de Node-RED, et de ce fichier. |
 | Installation et exécution locale avec Docker | Claude (Claude Code) | Mise en place de Docker Desktop, génération des secrets `.env` et des certificats locaux, démarrage de la pile en mode virtual hosts (`*.mawqif.local`) et tests de bout en bout. |
 | Explications du déploiement et préparation de la démo | Claude (Claude Code) | Explication de la chaîne Terraform → provision → Docker/WildFly/Caddy, du pipeline CI/CD et de SSM ; schéma du déploiement ; scénario de démonstration. |
@@ -74,6 +79,12 @@ Ce document est un livrable obligatoire devant être complété et mis à jour �
     *   *Si Oui, listez les fichiers ou concepts importés directement :* .........
 *   **Configurations de logiciels tiers :**
     *   Services Langfuse du `docker-compose.yml` (profil `llmops`) : adaptés du fichier `docker-compose.yml` officiel du dépôt `https://github.com/langfuse/langfuse` (licence MIT), réduit (sans passerelle IA, services internes non exposés) et renommé pour Mawqif.
+*   **Modèles et données tiers (vision) :**
+    *   Détecteur de plaques YOLOv9 : modèle pré-entraîné de `open-image-models` (`https://github.com/ankandrew/open-image-models`, licence MIT), utilisé sans modification.
+    *   Lecture des plaques : modèle pré-entraîné `cct-s-v1-global` de `fast-plate-ocr` (`https://github.com/ankandrew/fast-plate-ocr`, licence MIT), **réentraîné** pour les plaques tunisiennes (`vision/models/plaques-tn.onnx`).
+    *   Photos d'entraînement et de test : jeu « Tunisian Licensed Plates » (`https://www.kaggle.com/datasets/achrafkhazri/labeled-licence-plates-dataset`), licence ODbL 1.0 (`https://opendatacommons.org/licenses/odbl/1-0/`). Les photos ne sont pas dans le dépôt. `vision/entrainement/etiquettes.csv` est une base dérivée, diffusée sous ODbL 1.0 ; le modèle `plaques-tn.onnx` est produit à partir de cette base.
+*   **Bibliothèques CoAP / DTLS (installées, non copiées dans le dépôt) :**
+    *   `aiocoap` (licences MIT et BSD-3-Clause), `DTLSSocket` / tinydtls (EPL-1.0).
 
 ---
 
@@ -90,6 +101,7 @@ Ce document est un livrable obligatoire devant être complété et mis à jour �
 | **Scripts d'Infra / Déploiement** | 15 % | 85 % | 0 % |
 | **Simulateur / Données / Scénarios** | 10 % | 90 % | 0 % |
 | **Agent IA / LLMOps** | 10 % | 90 % | 0 % |
+| **Vision / lecture de plaques** | 0 % | 100 % | 0 % |
 
 
 ---

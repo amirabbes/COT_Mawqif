@@ -11,7 +11,8 @@ import java.util.Map;
  * Web of Things : décrit chaque objet par une Thing Description W3C (TD 1.1, JSON-LD).
  * <p>
  * La TD dit ce que l'objet expose (propriétés, actions, événements) et comment y accéder :
- * HTTP pour l'API du backend, MQTT pour les messages du contrat ({@code docs/contracts/mqtt-contract.md}).
+ * HTTP pour l'API du backend, MQTT pour les messages du contrat ({@code docs/contracts/mqtt-contract.md}),
+ * CoAP sur DTLS (Observe) pour les capteurs reliés au serveur CoAPS de la passerelle ({@code coap-gateway/}).
  * Elle ne dépend que de l'identifiant, du type et du parking : un objet simulé et un objet réel
  * (Raspberry Pi) ont la même description.
  * <p>
@@ -22,15 +23,28 @@ public final class ThingDescriptions {
     public static final String MEDIA_TYPE = "application/td+json";
     public static final String TD_CONTEXT = "https://www.w3.org/2022/wot/td/v1.1";
     public static final String MQTT_VOCAB = "https://www.w3.org/2019/wot/mqtt#";
+    public static final String COAP_VOCAB = "http://www.example.org/coap-binding#";
     static final String JSON = "application/json";
 
-    /** apiBase : adresse de l'API se terminant par "/" (ex. http://localhost:8081/api/v1/) ; mqttHref : broker (ex. mqtts://localhost:1882). */
+    /**
+     * apiBase : adresse de l'API se terminant par "/" (ex. http://localhost:8081/api/v1/) ; mqttHref : broker
+     * (ex. mqtts://localhost:1882) ; coapHref : serveur CoAPS de la passerelle (ex. coaps://localhost:5684),
+     * null si les capteurs ne passent pas par CoAP.
+     */
     private final String apiBase;
     private final String mqttHref;
+    private final String coapHref;
 
-    public ThingDescriptions(String apiBase, String mqttHref) {
+    public ThingDescriptions(String apiBase, String mqttHref, String coapHref) {
         this.apiBase = apiBase.endsWith("/") ? apiBase : apiBase + "/";
         this.mqttHref = mqttHref;
+        this.coapHref = coapHref == null || coapHref.isBlank() ? null
+                : coapHref.endsWith("/") ? coapHref.substring(0, coapHref.length() - 1) : coapHref;
+    }
+
+    /** Objets reliés en CoAP : les capteurs (places et capteur de distance), voir coap-gateway/coap_gateway/rules.py. */
+    static boolean viaCoap(String type) {
+        return Thing.DISTANCE_SENSOR.equals(type);
     }
 
     public Map<String, Object> describe(Thing thing) {
@@ -39,18 +53,24 @@ public final class ThingDescriptions {
         var parking = thing.getParkingId();
 
         var td = new LinkedHashMap<String, Object>();
-        td.put("@context", List.of(TD_CONTEXT, Map.of("mqv", MQTT_VOCAB)));
+        var coap = coapHref != null && viaCoap(type);
+        td.put("@context", List.of(TD_CONTEXT, coap ? map("mqv", MQTT_VOCAB, "cov", COAP_VOCAB) : map("mqv", MQTT_VOCAB)));
         td.put("id", "urn:mawqif:thing:" + id);
         td.put("@type", "Thing");
         td.put("title", id);
         td.put("description", describeType(id, type));
         td.put("version", Map.of("instance", "1.0.0"));
         td.put("base", apiBase);
-        td.put("securityDefinitions", map(
+        var security = map(
                 "bearer_sc", map("scheme", "bearer", "format", "jwt", "in", "header", "name", "Authorization",
                         "description", "Jeton d'accès du service IAM (POST /iam/v1/auth/token)"),
                 "mqtt_sc", map("scheme", "basic",
-                        "description", "Identifiant et mot de passe du broker (MQTT_USER / MQTT_PASSWORD)")));
+                        "description", "Identifiant et mot de passe du broker (MQTT_USER / MQTT_PASSWORD)"));
+        if (coap) {
+            security.put("psk_sc", map("scheme", "psk", "identity", id,
+                    "description", "DTLS 1.2 avec clé pré-partagée propre au capteur (dérivée de COAP_PSK_SECRET)"));
+        }
+        td.put("securityDefinitions", security);
         td.put("security", List.of("bearer_sc"));
 
         var properties = new LinkedHashMap<String, Object>();
@@ -134,6 +154,17 @@ public final class ThingDescriptions {
                                 "properties", map("thing", str(), "message", str(), "ts", dateTime()))));
             }
             default -> { }
+        }
+        if (coap) {
+            // Les mêmes événements, lus directement sur la passerelle : CoAP Observe sur la dernière mesure.
+            for (var e : events.values()) {
+                @SuppressWarnings("unchecked") var event = (Map<String, Object>) e;
+                var forms = new ArrayList<Object>((List<?>) event.get("forms"));
+                forms.add(map("href", coapHref + "/" + datum, "op", List.of("subscribeevent", "unsubscribeevent"),
+                        "contentType", JSON, "cov:method", "GET", "subprotocol", "cov:observe",
+                        "security", List.of("psk_sc")));
+                event.put("forms", forms);
+            }
         }
         if (!actions.isEmpty()) td.put("actions", actions);
         if (!events.isEmpty()) td.put("events", events);

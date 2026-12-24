@@ -21,6 +21,7 @@ import org.eclipse.paho.mqttv5.common.MqttMessage;
 import org.eclipse.paho.mqttv5.common.packet.MqttProperties;
 import tn.supcom.cot.api.mqtt.Topics;
 
+import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManagerFactory;
 import java.io.FileInputStream;
@@ -39,6 +40,8 @@ import java.util.logging.Logger;
  *  - on s'abonne aussi à datum et ack (avant : datum n'était jamais reçu) ;
  *  - les abonnements sont refaits à chaque (re)connexion (cleanStart = true) ;
  *  - une exception dans un message ne coupe plus le client.
+ * mTLS : si mqtt.broker.keystore.path est défini, le backend présente son certificat client (CN=cot-middleware) ;
+ * le broker en fait son identité et applique infra/mosquitto/acl.
  */
 @Singleton
 @Startup
@@ -53,6 +56,10 @@ public class MqttManager implements MqttCallback {
     private final String mqttPassword = config.getValue("mqtt.broker.password", String.class);
     private final String trustStorePath = config.getValue("mqtt.broker.truststore.path", String.class);
     private final String trustStorePassword = config.getValue("mqtt.broker.truststore.password", String.class);
+    private final String keyStorePath = config.getOptionalValue("mqtt.broker.keystore.path", String.class)
+            .filter(p -> !p.isBlank()).orElse(null);
+    private final String keyStorePassword = config.getOptionalValue("mqtt.broker.keystore.password", String.class)
+            .orElse(trustStorePassword);
 
     private IMqttAsyncClient mqttClient;
 
@@ -74,7 +81,7 @@ public class MqttManager implements MqttCallback {
             var tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
             tmf.init(ks);
             var tlsContext = SSLContext.getInstance("TLSv1.3");
-            tlsContext.init(null, tmf.getTrustManagers(), null);
+            tlsContext.init(keyManagers(), tmf.getTrustManagers(), null);
 
             var clientId = "%s#%s".formatted(configuredClientId, UUID.randomUUID());
             mqttClient = new MqttAsyncClient(mqttBrokerUrl, clientId, new MemoryPersistence());
@@ -91,6 +98,22 @@ public class MqttManager implements MqttCallback {
         } catch (Exception e) {
             throw new RuntimeException("MQTT Client Initialisation Failed!", e);
         }
+    }
+
+    /** Certificat client (PKCS12) pour le TLS mutuel ; null : TLS simple (le broker refusera s'il exige un certificat). */
+    private javax.net.ssl.KeyManager[] keyManagers() throws Exception {
+        if (keyStorePath == null) {
+            LOG.warning("MQTT : aucun certificat client (mqtt.broker.keystore.path) : TLS sans authentification mutuelle");
+            return null;
+        }
+        var ks = KeyStore.getInstance("PKCS12");
+        try (var fis = new FileInputStream(keyStorePath)) {
+            ks.load(fis, keyStorePassword.toCharArray());
+        }
+        var kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
+        kmf.init(ks, keyStorePassword.toCharArray());
+        LOG.info("MQTT : TLS mutuel avec le certificat client " + keyStorePath);
+        return kmf.getKeyManagers();
     }
 
     @PreDestroy
@@ -116,7 +139,7 @@ public class MqttManager implements MqttCallback {
     @Override
     public void connectComplete(boolean reconnect, String serverURI) {
         try {
-            for (var filter : new String[]{Topics.SUB_STATUS, Topics.SUB_DATUM, Topics.SUB_ACK, Topics.SUB_ALERTS}) {
+            for (var filter : new String[]{Topics.SUB_STATUS, Topics.SUB_DATUM, Topics.SUB_ACK, Topics.SUB_ALERTS, Topics.SUB_BRIDGES}) {
                 mqttClient.subscribe(filter, 1);
             }
             LOG.info("MQTT connecté (" + serverURI + "), abonnements faits" + (reconnect ? " (reconnexion)" : ""));
@@ -137,6 +160,8 @@ public class MqttManager implements MqttCallback {
                     case Topics.ACK -> commandManager.get().onAck(parts[1], payload);
                     default -> LOG.fine("Topic ignoré : " + topic);
                 }
+            } else if (parts.length == 3 && "bridges".equals(parts[0]) && "state".equals(parts[2])) {
+                thingManager.updateBridgeState(parts[1], new String(payload, StandardCharsets.UTF_8));
             } else if (parts.length == 3 && "alerts".equals(parts[0])) {
                 alertManager.onAlert(parts[1], parts[2], payload);
             } else {

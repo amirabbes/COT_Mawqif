@@ -15,7 +15,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @SuppressWarnings("unchecked")
 class ThingDescriptionsTest {
 
-    final ThingDescriptions wot = new ThingDescriptions("http://localhost:8081/api/v1", "mqtts://localhost:1882");
+    final ThingDescriptions wot = new ThingDescriptions("http://localhost:8081/api/v1", "mqtts://localhost:1882",
+            "coaps://passerelle.local:5684/");
 
     static Thing thing(String id, String parking) {
         var t = Thing.of(id);
@@ -100,5 +101,32 @@ class ThingDescriptionsTest {
         for (var id : List.of("camera-entree", "capteur-distance", "place-01", "passerelle")) {
             assertNull(wot.describe(thing(id, "parking-1")).get("actions"), id);
         }
+    }
+
+    @Test
+    void sensorsCanBeObservedOnTheCoapGatewayWithTheirOwnKey() {
+        var td = wot.describe(thing("place-03", "parking-1"));
+        var psk = m(m(td.get("securityDefinitions")).get("psk_sc"));
+        assertEquals("psk", psk.get("scheme"));
+        assertEquals("place-03", psk.get("identity"));
+
+        var forms = l(m(m(td.get("events")).get("etatPlace")).get("forms"));
+        assertEquals(2, forms.size(), "MQTT puis CoAP");
+        var coap = m(forms.get(1));
+        assertEquals("coaps://passerelle.local:5684/things/place-03/datum", coap.get("href"));
+        assertEquals("cov:observe", coap.get("subprotocol"));
+        assertEquals(List.of("psk_sc"), coap.get("security"));
+        assertTrue(m(l(td.get("@context")).get(1)).containsKey("cov"));
+    }
+
+    @Test
+    void onlySensorsGetCoapForms() {
+        for (var id : List.of("camera-entree", "barriere", "passerelle")) {
+            var td = wot.describe(thing(id, "parking-1"));
+            assertFalse(td.toString().contains("coaps://"), id);
+            assertFalse(m(td.get("securityDefinitions")).containsKey("psk_sc"), id);
+        }
+        var withoutGateway = new ThingDescriptions("http://x/", "mqtts://x", " ").describe(thing("place-01", "parking-1"));
+        assertFalse(withoutGateway.toString().contains("coaps://"));
     }
 }

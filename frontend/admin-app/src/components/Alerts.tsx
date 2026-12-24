@@ -73,7 +73,7 @@ export function Alerts({ data }: { data: AdminData }) {
                   </div>
                   <div className="muted small">
                     {nameOf(a.parkingId)}
-                    {a.slot !== null && ` · place ${a.slot}`}
+                    {a.slot != null && ` · place ${a.slot}`}
                     {a.plate && <> · <span className="mono">{a.plate}</span></>}
                     {' · '}<span title={fmtDateTime(a.createdAt)}>{fromNow(a.createdAt)}</span>
                   </div>

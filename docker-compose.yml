@@ -48,12 +48,13 @@ services:
     # "mosquitto" (c'est lui qui lit le fichier) avec des droits stricts (600).
     entrypoint: ["/bin/sh", "-c"]
     command:
-      - rm -f /mosquitto/config/passwd && mosquitto_passwd -b -c /mosquitto/config/passwd "$$MQTT_USER" "$$MQTT_PASSWORD" && chown mosquitto:mosquitto /mosquitto/config/passwd && chmod 600 /mosquitto/config/passwd && exec /docker-entrypoint.sh mosquitto -c /mosquitto/config/mosquitto.conf
+      - rm -f /mosquitto/config/passwd && mosquitto_passwd -b -c /mosquitto/config/passwd "$$MQTT_USER" "$$MQTT_PASSWORD" && cp /mosquitto/acl.src /mosquitto/config/acl && chown mosquitto:mosquitto /mosquitto/config/passwd /mosquitto/config/acl && chmod 600 /mosquitto/config/passwd /mosquitto/config/acl && exec /docker-entrypoint.sh mosquitto -c /mosquitto/config/mosquitto.conf
     ports:
-      - "1882:1882"   # MQTT sécurisé (TLS 1.3) : utilisé par le backend
+      - "1882:1882"   # MQTT en TLS 1.3 mutuel (mTLS, certificat client obligatoire) : backend, passerelles
       - "1883:1883"   # MQTT simple (avec mot de passe) : pour tester en local (Node-RED, simulateur)
     volumes:
       - ./infra/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./infra/mosquitto/acl:/mosquitto/acl.src:ro   # droits par certificat (copiés au démarrage, comme passwd)
       - ./infra/certs/ca.crt:/mosquitto/certs/ca.crt:ro
       - ./infra/certs/server.crt:/mosquitto/certs/server.crt:ro
       - ./infra/certs/server.key:/mosquitto/certs/server.key:ro
@@ -95,6 +96,9 @@ services:
       MQTT_BROKER_PASSWORD: ${MQTT_PASSWORD}
       MQTT_BROKER_TRUSTSTORE_PATH: /opt/certs/truststore.jks
       MQTT_BROKER_TRUSTSTORE_PASSWORD: ${TRUSTSTORE_PASSWORD}
+      # mTLS : certificat client du backend (CN=cot-middleware), créé par infra/setup-dev.sh
+      MQTT_BROKER_KEYSTORE_PATH: /opt/certs/cot-middleware.p12
+      MQTT_BROKER_KEYSTORE_PASSWORD: ${TRUSTSTORE_PASSWORD}
       # IAM : clé de signature des JWT (32 caractères ou plus) et mots de passe des comptes de test.
       IAM_JWT_SECRET: ${IAM_JWT_SECRET:-dev-only-change-me-iam-secret-0123456789}
       IAM_SEED_ADMIN_PASSWORD: ${IAM_SEED_ADMIN_PASSWORD:-admin12345}
@@ -110,6 +114,7 @@ services:
       # api-1.0.war et iam-1.0.war y sont déposés par le service api-builder : il est déployé automatiquement
       - ./middleware/deployments:/opt/jboss/wildfly/standalone/deployments
       - ./infra/certs/truststore.jks:/opt/certs/truststore.jks:ro
+      - ./infra/certs/clients/cot-middleware.p12:/opt/certs/cot-middleware.p12:ro
     depends_on:
       mongodb:
         condition: service_healthy
@@ -131,8 +136,8 @@ services:
     profiles: ["gateway"]
     environment:
       FLOWS: flows/flows.json                    # fichier de flux lu par l'image Docker (versionné)
-      MQTT_HOST: mosquitto
-      MQTT_PORT: "1883"
+      MQTT_HOST: mosquitto-passerelle             # broker local de la passerelle (file d'attente hors ligne)
+      MQTT_PORT: "8883"                           # mTLS : certificat passerelle-nodered (flux : nœud tls-config)
       MQTT_USER: ${MQTT_USER}
       MQTT_PASSWORD: ${MQTT_PASSWORD}
       MAWQIF_API_URL: http://wildfly:8080/api/v1
@@ -145,8 +150,137 @@ services:
       - nodered_data:/data
       - ./infra/nodered/settings.js:/data/settings.js:ro
       - ./infra/nodered/flows:/data/flows
+      - ./infra/certs/ca.crt:/certs/ca.crt:ro
+      - ./infra/certs/clients/passerelle-nodered.crt:/certs/client.crt:ro
+      - ./infra/certs/clients/passerelle-nodered.key:/certs/client.key:ro
+    networks: [default, passerelle]            # default : API du backend (occupation au démarrage)
+    depends_on:
+      - mosquitto-passerelle
+
+  # ---------- Passerelle : broker local et file d'attente hors ligne ----------
+  # Comme sur la Raspberry Pi : les objets, Node-RED et le serveur CoAPS publient sur ce broker local, relié au
+  # broker du cloud par un pont Mosquitto (TLS 1.3). Cloud injoignable : messages gardés sur disque puis envoyés
+  # dans l'ordre au retour. Le réseau "passerelle" joue le réseau local du parking ; couper le lien vers le cloud :
+  #   docker network disconnect cot_mawqif_default mawqif-mosquitto-passerelle   (connect pour rétablir)
+  mosquitto-passerelle:
+    image: eclipse-mosquitto:2
+    container_name: mawqif-mosquitto-passerelle
+    restart: unless-stopped
+    profiles: ["gateway"]
+    environment:
+      MQTT_USER: ${MQTT_USER}
+      MQTT_PASSWORD: ${MQTT_PASSWORD}
+      CLOUD_MQTT_HOST: mosquitto
+      CLOUD_MQTT_PORT: "1882"
+      PASSERELLE_PARKING: ${PASSERELLE_PARKING:-parking-1}
+    entrypoint: ["/bin/sh", "/start.sh"]
+    networks: [default, passerelle]
+    ports:
+      - "8883:8883"             # MQTT en TLS 1.3 mutuel (mTLS) : objets du parking (Raspberry Pi, ESP32...)
+      - "127.0.0.1:1884:1883"   # MQTT avec mot de passe, depuis cette machine seulement (simulateur : --port 1884)
+    volumes:
+      - ./infra/mosquitto-passerelle/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./infra/mosquitto-passerelle/start.sh:/start.sh:ro
+      - ./infra/mosquitto-passerelle/acl:/mosquitto/acl.src:ro
+      - ./infra/certs/ca.crt:/mosquitto/certs/ca.crt:ro
+      - ./infra/certs/passerelle-server.crt:/mosquitto/certs/server.crt:ro
+      - ./infra/certs/passerelle-server.key:/mosquitto/certs/server.key:ro
+      # Certificat client du pont vers le cloud (mTLS, CN=passerelle-<parking>)
+      - ./infra/certs/clients/passerelle-${PASSERELLE_PARKING:-parking-1}.crt:/mosquitto/certs/pont.crt:ro
+      - ./infra/certs/clients/passerelle-${PASSERELLE_PARKING:-parking-1}.key:/mosquitto/certs/pont.key:ro
+      - mosquitto_passerelle_data:/mosquitto/data
     depends_on:
       - mosquitto
+
+  # ---------- Passerelle : serveur CoAPS (capteurs -> MQTT) ----------
+  # Les capteurs (places, capteur de distance) parlent CoAP sur DTLS 1.2 (clé par capteur, dérivée de COAP_PSK_SECRET) ;
+  # la passerelle vérifie l'émetteur et le message puis republie sur MQTT selon le contrat. Voir coap-gateway/README.md.
+  coap-gateway:
+    build: ./coap-gateway
+    container_name: mawqif-coap-gateway
+    restart: unless-stopped
+    profiles: ["gateway"]
+    environment:
+      COAP_PSK_SECRET: ${COAP_PSK_SECRET:-}
+      COAP_SLOTS: ${COAP_SLOTS:-10}
+      COAP_ALLOW_PLAIN: ${COAP_ALLOW_PLAIN:-false}
+      COAP_OFFLINE_AFTER_S: ${COAP_OFFLINE_AFTER_S:-60}
+      MQTT_HOST: mosquitto-passerelle
+      MQTT_PORT: "8883"
+      # mTLS vers le broker de la passerelle (CN=coap-gateway : droits limités par infra/mosquitto-passerelle/acl)
+      MQTT_CA: /certs/ca.crt
+      MQTT_CERT: /certs/client.crt
+      MQTT_KEY: /certs/client.key
+      MQTT_USER: ${MQTT_USER}
+      MQTT_PASSWORD: ${MQTT_PASSWORD}
+    ports:
+      - "5684:5684/udp"             # CoAPS : capteurs du réseau local (Raspberry Pi, ESP32...)
+      - "127.0.0.1:5683:5683/udp"   # CoAP sans DTLS : tests sur cette machine, si COAP_ALLOW_PLAIN=true
+    networks: [passerelle]
+    volumes:
+      - ./infra/certs/ca.crt:/certs/ca.crt:ro
+      - ./infra/certs/clients/coap-gateway.crt:/certs/client.crt:ro
+      - ./infra/certs/clients/coap-gateway.key:/certs/client.key:ro
+    depends_on:
+      - mosquitto-passerelle
+
+  # ---------- Simulateur des objets (dans Docker, pour CoAP sur DTLS) ----------
+  #   docker compose --profile gateway run --rm simulator --capteurs coaps --passerelle nodered
+  # Il publie sur le broker de la passerelle, comme les vrais objets (file d'attente hors ligne).
+  simulator:
+    build: ./simulator
+    profiles: ["simulation"]
+    environment:
+      MQTT_HOST: mosquitto-passerelle
+      MQTT_PORT: "8883"
+      MQTT_TLS: "true"
+      MQTT_CA: /certs/ca.crt
+      MQTT_CERT: /certs/client.crt
+      MQTT_KEY: /certs/client.key
+      COAP_HOST: coap-gateway
+      COAP_PSK_SECRET: ${COAP_PSK_SECRET:-}
+      COMMAND_SIGNING_KEY: ${COMMAND_SIGNING_KEY:-dev-only-change-me}
+    # mTLS vers le broker de la passerelle avec le certificat « simulateur » (voir infra/mosquitto-passerelle/acl).
+    # Variables plutôt qu'une commande : les options de « docker compose run simulator ... » remplacent la commande.
+    volumes:
+      - ./infra/certs/ca.crt:/certs/ca.crt:ro
+      - ./infra/certs/clients/simulateur.crt:/certs/client.crt:ro
+      - ./infra/certs/clients/simulateur.key:/certs/client.key:ro
+    networks: [passerelle]                     # comme les vrais objets : seulement le réseau du parking
+    depends_on:
+      - mosquitto-passerelle
+
+  # ---------- Vision de la passerelle (caméra d'entrée) ----------
+  #   docker compose --profile gateway --profile vision up -d vision
+  # Lit la vidéo (fichier de vision/videos, webcam ou caméra IP rtsp://), reconnaît les plaques tunisiennes et publie
+  # vehicle_entered/vehicle_exited comme la caméra d'entrée (certificat camera-entree, ACL de la passerelle).
+  # Flux annoté : http://localhost:8091/stream.mjpg?token=<VISION_STREAM_TOKEN>
+  vision:
+    build: ./vision
+    container_name: mawqif-vision
+    restart: unless-stopped
+    profiles: ["vision"]
+    environment:
+      VISION_SOURCE: ${VISION_SOURCE:-/videos/demo.mp4}
+      VISION_BOUCLE: ${VISION_BOUCLE:-true}
+      VISION_SENS: ${VISION_SENS:-entree}
+      VISION_STREAM_TOKEN: ${VISION_STREAM_TOKEN:-}
+      PARKING_ID: ${PASSERELLE_PARKING:-parking-1}
+      MQTT_HOST: mosquitto-passerelle
+      MQTT_PORT: "8883"
+      MQTT_CA: /certs/ca.crt
+      MQTT_CERT: /certs/client.crt
+      MQTT_KEY: /certs/client.key
+    ports:
+      - "${VISION_STREAM_BIND:-127.0.0.1}:8091:8091"   # flux annoté (montre des plaques : pas ouvert au réseau par défaut)
+    networks: [passerelle]
+    volumes:
+      - ./vision/videos:/videos:ro
+      - ./infra/certs/ca.crt:/certs/ca.crt:ro
+      - ./infra/certs/clients/camera-entree.crt:/certs/client.crt:ro
+      - ./infra/certs/clients/camera-entree.key:/certs/client.key:ro
+    depends_on:
+      - mosquitto-passerelle
 
   # ---------- Assistant IA (RAG + LangGraph + LLM) ----------
   # Répond aux automobilistes à partir du règlement (assistant/knowledge) et des places en direct.
@@ -326,9 +460,15 @@ volumes:
   maven_cache:
   mongo_data:
   mosquitto_data:
+  mosquitto_passerelle_data:
   nodered_data:
   langfuse_postgres_data:
   langfuse_clickhouse_data:
   langfuse_clickhouse_logs:
   langfuse_minio_data:
   langfuse_redis_data:
+
+networks:
+  default:
+  # Réseau local du parking (objets, passerelle) ; seul le broker de la passerelle est aussi sur "default" (le cloud).
+  passerelle:

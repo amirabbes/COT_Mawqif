@@ -1,6 +1,7 @@
 # Contrat MQTT — Mawqif
 
-Version 1.0 · Broker Mosquitto · `mqtts://mosquitto:1882` (TLS 1.3, backend) et `mqtt://localhost:1883` (local : Node-RED, simulateur).
+Version 1.0 · Broker Mosquitto du cloud `mqtts://mosquitto:1882` (TLS 1.3 mutuel : backend, passerelles) ; broker de la passerelle `mqtts://mosquitto-passerelle:8883` (TLS 1.3 mutuel : objets, Node-RED, serveur CoAPS) ; `mqtt://localhost:1883` et `:1884` avec mot de passe pour les tests en local.
+Authentification par certificat client X.509 (le CN est l'identité) et droits par identité : voir [`infra/mosquitto/README.md`](../../infra/mosquitto/README.md).
 Les schémas JSON de chaque message sont dans [`mqtt-messages.schema.json`](mqtt-messages.schema.json).
 Vérification automatique : `python simulator/check_contract.py`.
 
@@ -25,7 +26,7 @@ Types d'alerte : `parking_full`, `wrong_parking`, `plate_refused`, `thing_offlin
 Le backend lève aussi `unauthorized_access` (liste noire, plaque déjà à l'intérieur) : elle est enregistrée et diffusée
 par WebSocket, mais jamais publiée sur MQTT (le backend recevrait sa propre alerte).
 
-Abonnements du backend : `things/+/status`, `things/+/datum`, `things/+/ack`, `alerts/+/+`.
+Abonnements du backend : `things/+/status`, `things/+/datum`, `things/+/ack`, `alerts/+/+`, `bridges/+/state`.
 Abonnements de la barrière : `things/barriere/cmd`.
 
 ## Messages `datum`
@@ -39,6 +40,10 @@ Le champ `event` choisit la variante.
 | `slot_state` | `place-NN` | `parking`, `slot`, `state` (`free`/`occupied`), `ts` | état d'une place |
 | `distance_reading` | `capteur-distance` | `parking`, `distance_cm`, `ts` | mesure brute (optionnel) |
 | `barrier_state` | `barriere` | `parking`, `state` (`open`/`closed`), `ts` | position réelle de la barrière |
+
+`camera-entree` est le service vision de la passerelle (`vision/`, lecture des plaques tunisiennes) ou le simulateur.
+La vision ajoute `confidence` (0 à 1, confiance moyenne des lectures retenues) et ne publie une plaque qu'après
+plusieurs lectures identiques ; une plaque qui n'est pas au format `123 TUN 4567` n'est jamais publiée.
 
 Exemples :
 
@@ -67,6 +72,27 @@ Exemples :
 
 Chaque objet publie `{"state":"online"}` (retenu) à la connexion et déclare un *Last Will* `{"state":"offline"}` sur son propre topic `status`. Le backend passe alors l'objet à `offline` et lève une alerte `thing_offline`.
 
+## Capteurs en CoAP (passerelle CoAPS)
+
+Les places et le capteur de distance peuvent aussi passer par le serveur CoAPS de la passerelle (`coap-gateway/`) :
+`POST coaps://<passerelle>:5684/things/<thingId>/datum` et `PUT …/status`, sur DTLS 1.2 avec une clé par capteur.
+La passerelle vérifie l'émetteur (identité DTLS = `<thingId>`) et les champs ci-dessus, puis republie **le même
+message** sur `things/<thingId>/datum` ou `things/<thingId>/status` (retenu). Rien ne change pour les abonnés MQTT.
+CoAP n'ayant pas de Last Will, la passerelle publie `{"state":"offline"}` pour un capteur muet depuis 60 s.
+
+## Passerelle : file d'attente hors ligne et état de la liaison
+
+Sur le parking, les objets publient sur le broker de la passerelle, relié au cloud par un pont Mosquitto
+(`infra/mosquitto-passerelle/`) : mêmes topics, mêmes messages. Si la liaison tombe, les messages QoS 1 sont gardés
+sur la passerelle (sur disque) puis envoyés dans l'ordre au retour. Les commandes arrivées après `expiresAt` sont
+refusées par la barrière.
+
+| Topic | Sens | Qui publie | Retain | Charge utile |
+|---|---|---|---|---|
+| `bridges/<parkingId>/state` | passerelle → backend | le pont Mosquitto (et son *Last Will*) | oui | `1` (liaison active) ou `0` (coupée) — texte, pas du JSON |
+
+Le backend en fait l'objet `passerelle-<parkingId>` (type `gateway`) et lève `thing_offline` quand la liaison tombe.
+
 ## Commande de barrière (backend → objet)
 
 ```json
@@ -92,7 +118,7 @@ Règles de l'objet qui reçoit la commande :
 {"cmdId":"019a6c3e-7b1a-7c2e-8f10-2d4b9c1e5a77","result":"executed","ts":"2026-11-10T08:30:01Z"}
 ```
 
-La clé de signature est partagée en développement (variable `COMMAND_SIGNING_KEY` du `.env`). Prévu plus tard : certificats X.509 (mTLS) et signature asymétrique.
+La clé de signature est partagée en développement (variable `COMMAND_SIGNING_KEY` du `.env`). En plus, seul le backend (certificat `cot-middleware`) a le droit de publier sur `things/+/cmd` (ACL des brokers). Prévu plus tard : signature asymétrique.
 
 ## Règles en périphérie (passerelle Node-RED)
 

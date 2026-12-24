@@ -102,7 +102,7 @@ export function useAdminData(enabled: boolean): AdminData {
             const a = message.data
             setAlerts((c) => upsert(c, a))
             notify(a.type === 'parking_full' ? 'warn' : 'bad', ALERT_LABEL[a.type] ?? a.type,
-              [a.slot !== null ? `place ${a.slot}` : null, a.plate, a.message].filter(Boolean).join(' · '))
+              [a.slot != null ? `place ${a.slot}` : null, a.plate, a.message].filter(Boolean).join(' · '))
             break
           }
           case 'command_ack':

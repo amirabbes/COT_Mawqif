@@ -87,7 +87,7 @@ sequenceDiagram
 | KPI : taux d'occupation | ✅ | courbe en direct `OccupancyChart.tsx`, historique horaire sur 24 h (`/parkings/{id}/forecast`) |
 | KPI : durée moyenne, rotation, incidents, recettes | ✅ | `Kpis` (testé avec JUnit), `GET /parkings/{id}/stats` sur 24 h, 7 ou 30 jours, panneau « Indicateurs » |
 | Prédiction de l'occupation | ✅ | `OccupancyForecast` : même heure les semaines ou jours précédents, mêlée à l'occupation actuelle, 4 h à l'avance |
-| Flux vidéo annoté | ⏳ | |
+| Flux vidéo annoté | ✅ | `vision/` : plaques encadrées, lecture en cours et dernier passage, en MJPEG ; panneau « Caméra d'entrée » de l'onglet Passages (`CameraFeed.tsx`). Testé avec une vidéo de démonstration, pas encore avec une vraie caméra |
 | Preuve horodatée d'un mauvais stationnement | ✅ | photo PNG/JPEG jointe au message MQTT (signature et taille vérifiées), conservée avec son empreinte SHA-256 et l'heure de prise de vue ; visible par l'exploitant (onglet Alertes) et par l'automobiliste concerné |
 | Alerte à l'automobiliste | ✅ | notification créée quand une alerte porte la plaque d'une de ses réservations, signalée en direct (cloche de la PWA), photo jointe ; `NotificationManager` |
 | Journal d'audit | ✅ | commandes de barrière tracées, journal des événements, journal des passages (`/visits`) |
@@ -108,9 +108,11 @@ sequenceDiagram
 | Nginx | 🔄 | remplacé par Caddy (voir ci-dessous) |
 | Node-RED | ✅ | passerelle (`docker compose --profile gateway up -d`) : flux versionnés `infra/nodered/flows` ; règles en périphérie (occupation locale, parking complet, barrière bloquée, messages hors contrat), statut en ligne / hors ligne par Last Will ; n'envoie jamais de commande |
 | Web of Things : Thing Descriptions W3C | ✅ | une TD 1.1 (JSON-LD) par objet : `GET /things/{id}/td` et annuaire `GET /things/descriptions` ; propriétés, événements (formulaires MQTT, vocabulaire `mqv`) et action « ouvrir » de la barrière (formulaire HTTP vers le backend, seul à commander) ; `ThingDescriptions` (testé avec JUnit), bouton « Thing Description » de l'onglet Objets. Indépendant du matériel : objet simulé et objet réel ont la même description |
-| CoAP / DTLS 1.2 | ⏳ | |
-| mTLS avec certificats X.509 | ⏳ | une autorité de certification de test existe, utilisée pour le TLS du broker |
-| Raspberry Pi, caméras, vision, lecture de plaque | ⏳ | remplacés pour l'instant par le simulateur (`simulator/`) |
+| CoAP / DTLS 1.2 | ✅ | `coap-gateway/` : serveur CoAPS de la passerelle (Python, aiocoap, `docker compose --profile gateway`) ; places et capteur de distance en CoAP sur DTLS 1.2, une clé par capteur ; l'identité DTLS doit correspondre à l'URI ; messages contrôlés puis republiés sur MQTT ; objet muet déclaré hors ligne (remplace le Last Will) ; Observe et `/.well-known/core` ; formulaire CoAP dans les Thing Descriptions. Testé de bout en bout avec des capteurs simulés (voir [`coap-gateway/README.md`](coap-gateway/README.md)) |
+| mTLS avec certificats X.509 | ✅ | un certificat client par objet et par service (`infra/setup-dev.sh`) sur les ports TLS des deux brokers ; le nom du certificat est l'identité, avec des droits par identité (ACL) : une caméra ne peut ni commander la barrière ni parler pour un autre objet. Testé en local, y compris les refus (voir [`infra/mosquitto/README.md`](infra/mosquitto/README.md)) |
+| File d'attente hors ligne | ✅ | broker sur la passerelle (`infra/mosquitto-passerelle/`), relié au cloud par un pont MQTT : si la liaison est coupée, les messages sont gardés puis envoyés au retour, et une alerte signale la coupure (voir [`infra/mosquitto-passerelle/README.md`](infra/mosquitto-passerelle/README.md)) |
+| Vision, lecture de plaque | ✅ | `vision/` : détection YOLOv9, lecture par un modèle réentraîné sur des plaques tunisiennes, vote sur plusieurs images, publication MQTT comme `camera-entree`. 93,5 % de plaques lues exactement (124 plaques jamais vues à l'entraînement), contre environ 50 % avec les modèles existants. Format standard « 123 TUN 4567 » seulement (voir [`vision/README.md`](vision/README.md)) |
+| Raspberry Pi, caméras, capteurs, barrière (matériel) | 🟡 | la Raspberry Pi se connecte aux brokers (PC local ou AWS) et signale sa présence (voir [`gateway/README.md`](gateway/README.md)) ; caméras, capteurs et barrière sont encore remplacés par le simulateur (`simulator/`) et par des vidéos, y compris la détection des voitures mal garées |
 | Assistant IA (RAG, LangGraph) | ✅ | `assistant/` : règlement indexé (BM25), graphe LangGraph, modèle local gratuit (Ollama, `llama3.2:3b`) ou Claude, repli sans modèle ; lecture seule, compte connecté obligatoire. Répond aux questions (panneau « Assistant »), explique les incidents (bouton « Expliquer » des notifications et des alertes), rédige le rapport de l'administrateur (« Rapport IA » du panneau Indicateurs) ; chiffres et actions calculés par le code, texte du modèle contrôlé. **Testé en local** (voir « Agent IA : testé en local » ci-dessous) |
 | LLMOps Langfuse | ✅ | Langfuse auto-hébergé (`docker compose --profile llmops up -d`) : une trace par question, explication ou rapport ; prompts versionnés (`assistant/prompts`, publiés par `scripts/publier_prompts.py`) ; scores des contrôles automatiques et de l'évaluation (`eval/evaluer.py`, 41/41) |
 
@@ -166,7 +168,12 @@ commandes signées, journal d'audit).
 
 Déjà en place :
 
-- HTTPS TLS 1.3, MQTT en TLS 1.3 avec identifiant et mot de passe ;
+- HTTPS TLS 1.3 ; MQTT en TLS 1.3 mutuel (mTLS) : certificat client X.509 obligatoire et droits par identité ;
+- CoAP sur DTLS 1.2, avec une clé différente par capteur ;
+- Raspberry Pi : MQTT sur WebSocket sécurisé (port 443) vers AWS, avec un compte à droits limités qui ne peut pas
+  commander la barrière ;
+- flux vidéo annoté accessible seulement depuis la machine par défaut, protégeable par un jeton ; la vision n'envoie
+  que les plaques lues, jamais les images ;
 - jetons JWT avec rôles (ADMIN, OPERATOR, DRIVER) et scopes, vérifiés aussi par le service IA ;
 - commandes de barrière signées (HMAC-SHA256, expiration de 10 s), seul le backend en émet : ni la passerelle
   Node-RED ni l'agent IA ne peuvent commander la barrière ;
@@ -177,14 +184,18 @@ Déjà en place :
   voir), limite de débit, traces Langfuse rattachées à un identifiant opaque (jamais au nom) ;
 - secrets dans `.env` (développement) ou AWS SSM Parameter Store (production), jamais dans le dépôt.
 
-Pas encore en place : mTLS X.509, DTLS 1.2 / CoAP, OIDC (voir le tableau d'avancement).
+Le port MQTT 1883 (mot de passe, sans TLS) sert aux tests en local et à une Raspberry Pi sur le même réseau : ne pas
+l'exposer sur Internet.
+
+Pas encore en place : OIDC (voir le tableau d'avancement).
 
 ### Technologies
 
 | Partie | Choix |
 |---|---|
-| Passerelle | Node-RED (règles en périphérie) ; prévu : Raspberry Pi OS, CoAP ; capteurs et caméras simulés en Python |
-| Messagerie | MQTT (Mosquitto, TLS 1.3) |
+| Passerelle | Raspberry Pi, Node-RED (règles en périphérie), Mosquitto (file d'attente hors ligne), serveur CoAPS (aiocoap, DTLS 1.2) ; capteurs simulés en Python |
+| Vision | YOLOv9 (détection), OCR `fast-plate-ocr` réentraîné, ONNX Runtime, OpenCV |
+| Messagerie | MQTT (Mosquitto, TLS 1.3 mutuel), CoAP |
 | Middleware | Jakarta EE 11, WildFly : deux WAR, `api-1.0.war` (API REST + WebSocket) et `iam-1.0.war` (identités, JWT) |
 | Base de données | MongoDB |
 | Sécurité | service IAM (OAuth 2.0, JWT), Caddy (HTTPS TLS 1.3) |
@@ -198,10 +209,14 @@ Pas encore en place : mTLS X.509, DTLS 1.2 / CoAP, OIDC (voir le tableau d'avanc
 middleware/      backend Java : core (commun), iam (comptes, JWT), api (REST, WebSocket, MQTT)
 frontend/        admin-app (PWA exploitant), driver-app (PWA automobiliste)
 simulator/       simulateur des objets IoT (Python)
+gateway/         service de la Raspberry Pi : connexion aux brokers MQTT, présence
+coap-gateway/    serveur CoAPS de la passerelle : capteurs en CoAP sur DTLS 1.2, republiés sur MQTT (Python)
+vision/          caméra d'entrée : détection et lecture des plaques, flux annoté (Python) ; entrainement/ : étiquettes
+                 et scripts pour refaire le modèle
 assistant/       agent IA (Python : FastAPI, LangGraph, Ollama ou Claude) : questions, explications d'incidents,
                  rapports ; prompts versionnés (prompts/), évaluation (eval/)
-infra/           configuration locale : Mosquitto, passerelle Node-RED (nodered/), scripts WildFly de l'enseignant,
-                 certificats de test
+infra/           configuration locale : Mosquitto (cloud et passerelle), Node-RED (nodered/), scripts WildFly de
+                 l'enseignant, certificats de test
 deploy/aws/      déploiement en production : Terraform, scripts du serveur, Caddy
 tests/           tests de bout en bout (REST Client, MongoDB)
 scripts/         démonstration du pipeline MQTT
@@ -261,7 +276,12 @@ MongoDB : `mongodb://<MONGO_USER>:<MONGO_PASSWORD>@localhost:27018/cot_db?authSo
 |---|---|---|
 | Modèle d'IA local | installer [Ollama](https://ollama.com), puis `ollama pull llama3.2:3b` | utilisé par l'assistant (port 8090) |
 | LLMOps Langfuse | `docker compose --profile llmops up -d` (~2,7 Go de RAM), puis `cd assistant; python scripts/publier_prompts.py` | `http://localhost:3000` (compte `LANGFUSE_ADMIN_EMAIL` / `LANGFUSE_ADMIN_PASSWORD` de `.env`) |
-| Passerelle Node-RED | `docker compose --profile gateway up -d`, puis `python simulator\simulator.py --passerelle nodered` | `http://localhost:1880` |
+| Passerelle (Node-RED, broker, CoAPS) | `docker compose --profile gateway up -d`, puis `python simulator\simulator.py --passerelle nodered` | `http://localhost:1880` |
+| Capteurs en CoAP (DTLS 1.2) | `COAP_PSK_SECRET` dans `.env`, `docker compose --profile gateway up -d`, puis `docker compose --profile gateway --profile simulation run --rm simulator --capteurs coaps --passerelle nodered` | UDP 5684 ; voir [`coap-gateway/README.md`](coap-gateway/README.md) |
+| Vision (caméra d'entrée) | déposer une vidéo `demo.mp4` dans `vision/videos/`, puis `docker compose --profile gateway --profile vision up -d vision` | `http://localhost:8091/stream.mjpg` ; voir [`vision/README.md`](vision/README.md) |
+
+Après une mise à jour du dépôt, relancer `bash infra/setup-dev.sh` : il crée les certificats manquants (mTLS) sans
+toucher à ceux qui existent.
 
 Pour la démonstration des notifications : réserver une place dans la PWA automobiliste, puis lancer le simulateur
 avec la plaque réservée, `python simulator\simulator.py --plates "123 TUN 4567"` : ses incidents (mauvais
@@ -313,7 +333,9 @@ marchent pas : Terraform y génère des mots de passe aléatoires (voir « Dépl
   directement dans le conteneur Mosquitto.
 - `tests/mongodb-playground.mongodb.js` (extension VS Code « MongoDB ») : affiche le contenu de chaque collection.
 - Tests automatiques (aussi exécutés par la CI) : JUnit du backend (règles d'accès, KPI, prévision, preuves),
-  `python -m pytest -q` dans `assistant/`, `python simulator/check_contract.py` (contrat MQTT).
+  `python -m pytest -q` dans `assistant/`, `coap-gateway/` et `vision/`, `python simulator/check_contract.py` (contrat MQTT).
+- Précision de la lecture de plaque : `vision/entrainement/evaluer.py` (voir
+  [`vision/entrainement/README.md`](vision/entrainement/README.md)).
 - Qualité de l'agent IA : `python assistant/eval/evaluer.py` (41 questions ; scores envoyés à Langfuse s'il tourne).
 - Passerelle Node-RED : scénario de test décrit dans [`infra/nodered/README.md`](infra/nodered/README.md).
 
@@ -357,7 +379,8 @@ Version en ligne :
 | API REST | `https://api.mawqif.abrdns.com/v1` |
 | IAM | `https://iam.mawqif.abrdns.com/v1` |
 
-L'agent IA et Langfuse ne sont pas encore déployés : ils se testent en local (voir « Agent IA : testé en local »).
+Pas encore déployés, à tester en local : l'agent IA et Langfuse (voir « Agent IA : testé en local »), la passerelle
+(CoAP, file d'attente hors ligne) et la vision. Le mTLS n'a pas encore été vérifié sur le serveur AWS.
 
 À savoir pour la version en ligne :
 
@@ -381,12 +404,13 @@ L'agent IA et Langfuse ne sont pas encore déployés : ils se testent en local (
 
 0. Agent IA en ligne : trouver un LLM gratuit compatible avec le déploiement, exposer l'assistant derrière Caddy
    (HTTPS) et compiler les PWA avec son adresse.
-1. mTLS avec certificats X.509 pour les objets, la passerelle et les services (l'autorité de certification de test existe).
-2. File d'attente hors ligne sur la passerelle Node-RED (messages gardés si le cloud est injoignable).
+1. Mettre à jour le serveur AWS et y vérifier le mTLS.
+2. Session MQTT persistante du backend : aujourd'hui, les messages reçus pendant son redémarrage sont perdus.
 3. OpenID Connect sur le service IAM.
-4. Tests d'intégration et mise à jour du schéma d'architecture.
-5. CoAP / DTLS 1.2 entre capteurs et passerelle.
-6. Matériel : Raspberry Pi, caméras, détection et lecture de plaque, flux vidéo annoté.
+4. Tests d'intégration.
+5. Vision : tester avec des vidéos filmées et une vraie caméra ; détecter les voitures mal garées avec la caméra
+   intérieure (simulé pour l'instant).
+6. Matériel : faire tourner la passerelle et la vision sur la Raspberry Pi, brancher caméras, capteurs et barrière.
 
 ## Licence
 

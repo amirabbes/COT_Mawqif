@@ -12,6 +12,8 @@ public final class Topics {
     public static final String SUB_DATUM  = "things/+/datum";
     public static final String SUB_ACK    = "things/+/ack";
     public static final String SUB_ALERTS = "alerts/+/+";
+    /** État de la liaison passerelle -> cloud, publié par le pont Mosquitto de la passerelle : "1" ou "0" (Last Will). */
+    public static final String SUB_BRIDGES = "bridges/+/state";
 
     // Dernier segment des topics "things/<thingId>/<action>"
     public static final String STATUS = "status";
@@ -25,6 +27,11 @@ public final class Topics {
     public static final String EVENT_SLOT_STATE      = "slot_state";
     public static final String EVENT_DISTANCE        = "distance_reading";
     public static final String EVENT_BARRIER_STATE   = "barrier_state";
+
+    /** Objet qui représente la liaison passerelle -> cloud d'un parking. */
+    public static String bridgeThing(String parkingId) {
+        return "passerelle-" + parkingId;
+    }
 
     /** Objet qui reçoit les commandes de barrière. */
     public static final String BARRIER_THING = "barriere";

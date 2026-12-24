@@ -42,3 +42,8 @@ claude.md
 # Node-RED : sauvegardes ecrites par l'editeur
 infra/nodered/flows/.*.backup
 infra/nodered/flows/*.backup
+.pytest_cache/
+
+# Vision : vidéos de test (plaques réelles, jamais dans git)
+vision/videos/*
+!vision/videos/README.md

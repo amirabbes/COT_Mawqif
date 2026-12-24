@@ -1,12 +1,13 @@
 # Passerelle Node-RED (règles en périphérie)
 
-Node-RED joue le rôle du Raspberry Pi passerelle : il écoute les capteurs sur MQTT et applique des règles locales,
-même si le backend est momentanément injoignable. Il **observe et signale** seulement : la barrière n'est commandée
+Node-RED joue le rôle du Raspberry Pi passerelle : il écoute les capteurs sur le broker MQTT de la passerelle
+(`infra/mosquitto-passerelle/`, relié au cloud par un pont avec file d'attente hors ligne) et applique des règles
+locales, même si le backend ou Internet est momentanément injoignable. Il **observe et signale** seulement : la barrière n'est commandée
 que par le backend (commandes signées).
 
 ```bash
 docker compose --profile gateway up -d                       # éditeur : http://localhost:1880 (machine locale)
-python simulator/simulator.py --passerelle nodered           # le simulateur laisse les règles à Node-RED
+python simulator/simulator.py --port 1884 --passerelle nodered   # via le broker de la passerelle ; règles laissées à Node-RED
 ```
 
 | Fichier | Rôle |

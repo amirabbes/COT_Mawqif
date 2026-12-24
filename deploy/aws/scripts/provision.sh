@@ -82,12 +82,12 @@ ENV
   done
   [ "$ok" = 1 ] || echo "ATTENTION : $domain (ou un de ses sous-domaines www/admin/api/iam) ne pointe pas encore vers ${p[public_ip]} ; Caddy reessaiera tout seul."
 
-  # --- Certificats de test du broker MQTT (CA + certificat + truststore) : générés une seule fois ---
-  if [ ! -f "$app/infra/certs/truststore.jks" ]; then
-    status "Generation des certificats MQTT"
-    docker run --rm -v "$app:/work" -w /work maven:3.9-eclipse-temurin-25 \
-      sh -c 'command -v openssl >/dev/null || { apt-get update -qq && apt-get install -y -qq openssl; }; bash infra/setup-dev.sh'
-  fi
+  # --- Certificats X.509 du broker MQTT (CA, serveurs, clients mTLS, truststore et keystore du backend) ---
+  # setup-dev.sh ne crée que ce qui manque et ne régénère jamais la CA : relancé à chaque mise à jour, il ajoute
+  # les nouveaux certificats (ex. clients mTLS) sans invalider ceux déjà distribués aux passerelles.
+  status "Certificats MQTT (ajout de ceux qui manquent)"
+  docker run --rm -v "$app:/work" -w /work maven:3.9-eclipse-temurin-25 \
+    sh -c 'command -v openssl >/dev/null || { apt-get update -qq && apt-get install -y -qq openssl; }; bash infra/setup-dev.sh'
 
   # --- Propriétés des scripts .cli de l'enseignant pour l'environnement « aws » ---
   local wf="$app/infra/wildfly"

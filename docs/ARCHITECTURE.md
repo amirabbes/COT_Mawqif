@@ -10,12 +10,14 @@ Quatre couches : **objets** sur le terrain, **passerelle IoT** (Raspberry Pi), *
 flowchart LR
     subgraph Terrain["Terrain"]
         CAM["Caméras<br/>(entrée, intérieur)"]
-        DIST["Capteur de distance"]
+        DIST["Capteur de distance<br/>capteurs de places"]
         BAR["Barrière"]
     end
 
     subgraph GW["Passerelle IoT (Raspberry Pi)"]
-        VIS["Vision<br/>détection + plaque"]
+        VIS["Vision (vision/)<br/>YOLOv9 + OCR plaques TN<br/>flux annoté :8091"]
+        COAP["Serveur CoAPS<br/>coap-gateway"]
+        MQL[("Mosquitto passerelle<br/>file d'attente hors ligne")]
         NR["Node-RED<br/>règles en périphérie"]
     end
 
@@ -37,12 +39,16 @@ flowchart LR
         ADM["admin-app<br/>exploitant"]
     end
 
-    CAM -- CoAP/DTLS --> VIS
-    DIST -- CoAP/DTLS --> NR
-    VIS --> NR
-    NR -- "MQTT things/+/datum<br/>alerts/+/+" --> MQ
-    MQ -- "things/barriere/cmd" --> NR
-    NR -- commande --> BAR
+    CAM --> VIS
+    DIST -- "CoAP / DTLS 1.2 (PSK)" --> COAP
+    COAP -- "MQTT things/+/datum, status" --> MQL
+    MQL == "pont TLS 1.3<br/>(messages gardés si coupure)" ==> MQ
+    VIS -- "MQTT mTLS camera-entree<br/>vehicle_entered / exited" --> MQL
+    VIS -. "flux MJPEG annoté" .-> ADM
+    NR -- "MQTT alerts/+/+" --> MQL
+    MQ -- "things/barriere/cmd" --> MQL
+    MQL -- "commande signée" --> BAR
+    MQL -- "things/+/datum" --> NR
     MQ <--> MQM
     MQM --> BIZ
     BIZ <--> DB

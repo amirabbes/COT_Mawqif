@@ -33,7 +33,7 @@ function describe(m: LiveMessage, i: number, nameOf: (id: string) => string): It
     case 'alert_created': {
       const a = m.data
       return { key, ts: m.ts, icon: 'bell', tone: a.type === 'parking_full' ? 'warn' : 'bad', text: ALERT_LABEL[a.type] ?? a.type,
-        sub: [nameOf(a.parkingId), a.slot !== null ? `place ${a.slot}` : null, a.plate].filter(Boolean).join(' · ') }
+        sub: [nameOf(a.parkingId), a.slot != null ? `place ${a.slot}` : null, a.plate].filter(Boolean).join(' · ') }
     }
     case 'command_ack':
       return { key, ts: m.ts, icon: 'shield', tone: m.data.status === 'executed' ? 'ok' : m.data.status === 'sent' ? 'info' : 'bad',
@@ -44,8 +44,8 @@ function describe(m: LiveMessage, i: number, nameOf: (id: string) => string): It
       const where = [v.plate, nameOf(v.parkingId)].join(' · ')
       if (v.status === 'inside') return { key, ts: m.ts, icon: 'unlock', tone: 'ok', text: `Entrée autorisée (${v.message ?? v.decision})`, sub: where }
       if (v.status === 'refused') return { key, ts: m.ts, icon: 'lock', tone: 'bad', text: `Entrée refusée (${v.message ?? v.decision})`, sub: where }
-      const parts = [where, v.durationSeconds !== null ? `${Math.round(v.durationSeconds / 60)} min` : null,
-        v.amount !== null ? `${v.amount.toFixed(3)} TND` : null]
+      const parts = [where, v.durationSeconds != null ? `${Math.round(v.durationSeconds / 60)} min` : null,
+        v.amount != null ? `${v.amount.toFixed(3)} TND` : null]
       return { key, ts: m.ts, icon: 'arrow', tone: 'info', text: 'Sortie', sub: parts.filter(Boolean).join(' · ') }
     }
     case 'thing_status':

@@ -31,6 +31,9 @@ public class ThingResource {
     /** Broker annoncé dans les Thing Descriptions (adresse vue par les objets, pas celle du backend). */
     private static final String MQTT_HREF = ConfigProvider.getConfig()
             .getOptionalValue("wot.mqtt.href", String.class).orElse("mqtts://localhost:1882");
+    /** Serveur CoAPS de la passerelle annoncé pour les capteurs (vide : pas de formulaire CoAP). */
+    private static final String COAP_HREF = ConfigProvider.getConfig()
+            .getOptionalValue("wot.coap.href", String.class).orElse(null);
     /** Adresse publique de l'API (derrière un proxy HTTPS) ; par défaut celle de la requête. */
     private static final String API_BASE = ConfigProvider.getConfig()
             .getOptionalValue("wot.api.base", String.class).orElse(null);
@@ -72,6 +75,6 @@ public class ThingResource {
     }
 
     private ThingDescriptions wot() {
-        return new ThingDescriptions(API_BASE != null ? API_BASE : uriInfo.getBaseUri().toString(), MQTT_HREF);
+        return new ThingDescriptions(API_BASE != null ? API_BASE : uriInfo.getBaseUri().toString(), MQTT_HREF, COAP_HREF);
     }
 }

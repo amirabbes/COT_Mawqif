@@ -18,6 +18,9 @@ export const WS_URL = `${BASE.replace(/^http/, 'ws')}${PREFIX}/ws`
 export const IAM_URL = `${trim(import.meta.env.VITE_IAM_URL ?? DEFAULT_BASE)}${trim(import.meta.env.VITE_IAM_PREFIX ?? '/iam')}/v1`
 // Agent IA (service Python séparé, port 8090). VITE_ASSISTANT_URL = adresse complète sans /v1.
 export const ASSISTANT_URL = `${trim(import.meta.env.VITE_ASSISTANT_URL ?? `${location.protocol}//${location.hostname}:8090`)}/v1`
+// Vision de la passerelle (flux vidéo annoté, port 8091). VITE_VISION_TOKEN = jeton du flux (VISION_STREAM_TOKEN), si défini.
+export const VISION_URL = trim(import.meta.env.VITE_VISION_URL ?? `${location.protocol}//${location.hostname}:8091`)
+export const VISION_TOKEN: string = import.meta.env.VITE_VISION_TOKEN ?? ''
 
 /** Client OAuth de cette application (voir IamSeed côté backend). */
 export const CLIENT_ID = 'admin-app'

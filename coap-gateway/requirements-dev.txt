@@ -1,0 +1,3 @@
+pytest
+jsonschema
+paho-mqtt>=2.0   # le test de concordance des clés charge simulator/simulator.py

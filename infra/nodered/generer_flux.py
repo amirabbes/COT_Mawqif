@@ -132,7 +132,9 @@ nodes = [
              "commandes signées). Contrat : docs/contracts/mqtt-contract.md."},
     {"id": "broker", "type": "mqtt-broker", "name": "Mosquitto (passerelle)",
      "broker": "${MQTT_HOST}", "port": "${MQTT_PORT}", "clientid": "passerelle-nodered", "autoConnect": True,
-     "usetls": False, "protocolVersion": "5", "keepalive": "30", "cleansession": True, "autoUnsubscribe": True,
+     # mTLS : Node-RED présente le certificat passerelle-nodered (nœud "tls" ci-dessous) ; le broker en fait son
+     # identité et limite ses topics (infra/mosquitto-passerelle/acl : il ne peut pas publier de commande).
+     "usetls": True, "tls": "tls", "protocolVersion": "5", "keepalive": "30", "cleansession": True, "autoUnsubscribe": True,
      # Statut de la passerelle (contrat : things/<thingId>/status, retenu) ; Last Will = hors ligne -> alerte backend.
      "birthTopic": "things/passerelle/status", "birthQos": "1", "birthRetain": "true",
      "birthPayload": "{\"state\":\"online\",\"fw\":\"node-red\"}", "birthMsg": {},
@@ -141,6 +143,9 @@ nodes = [
      "willTopic": "things/passerelle/status", "willQos": "1", "willRetain": "true",
      "willPayload": "{\"state\":\"offline\"}", "willMsg": {},
      "userProps": "", "sessionExpiry": ""},
+    {"id": "tls", "type": "tls-config", "name": "mTLS passerelle-nodered",
+     "cert": "/certs/client.crt", "key": "/certs/client.key", "ca": "/certs/ca.crt",
+     "certname": "", "keyname": "", "caname": "", "servername": "", "verifyservercert": True, "alpnprotocol": ""},
 
     comment("c-intro", "Règles en périphérie (lire l'aide de l'onglet)",
             "1. Occupation locale à partir des capteurs de place\n2. Parking complet\n3. Barrière bloquée ouverte\n"

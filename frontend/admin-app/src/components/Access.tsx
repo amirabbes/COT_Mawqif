@@ -4,6 +4,7 @@ import { api } from '../api/client'
 import type { BlacklistEntry, Visit, VisitStatus } from '../api/types'
 import { errorText, fmtDateTime, fmtDuration, fmtMoney, fromNow } from '../format'
 import type { AdminData } from '../hooks/useAdminData'
+import { CameraFeed } from './CameraFeed'
 import { Icon } from './Icon'
 
 const STATUS: Record<VisitStatus, { label: string; badge: 'ok' | 'info' | 'bad' }> = {
@@ -94,6 +95,8 @@ export function Access({ data }: { data: AdminData }) {
 
       {error && <div className="msg error"><Icon name="alert" /> {error}</div>}
 
+      <CameraFeed />
+
       <section className="panel">
         <div className="panel-head">
           <h2><Icon name="gate" /> Journal des passages</h2>
@@ -127,7 +130,7 @@ export function Access({ data }: { data: AdminData }) {
                     <td className="small">{v.entryAt ? <span title={fmtDateTime(v.entryAt)}>{fromNow(v.entryAt)}</span> : '—'}</td>
                     <td className="small">{v.exitAt ? <span title={fmtDateTime(v.exitAt)}>{fromNow(v.exitAt)}</span> : '—'}</td>
                     <td className="small">{fmtDuration(v.durationSeconds)}</td>
-                    <td className="small">{v.amount !== null ? fmtMoney(v.amount) : '—'}</td>
+                    <td className="small">{v.amount != null ? fmtMoney(v.amount) : '—'}</td>
                     <td>
                       {!blocked.has(v.plate) && v.decision !== 'invalid_plate' && (
                         <button className="ghost small" onClick={() => prefill(v)} title="Préremplir le formulaire de liste noire">

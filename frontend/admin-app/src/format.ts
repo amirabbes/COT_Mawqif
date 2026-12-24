@@ -17,8 +17,8 @@ export function fromNow(iso: string | null): string {
 }
 
 /** Durée lisible : « 42 s », « 12 min », « 2 h 05 ». */
-export function fmtDuration(seconds: number | null): string {
-  if (seconds === null) return '—'
+export function fmtDuration(seconds: number | null | undefined): string {
+  if (seconds == null) return '—' // l'API n'envoie pas les champs vides : absent = null
   if (seconds < 60) return `${seconds} s`
   const minutes = Math.round(seconds / 60)
   if (minutes < 60) return `${minutes} min`

@@ -1,0 +1,33 @@
+# Droits du broker de la passerelle, port 8883 (mTLS). L'utilisateur est le nom (CN) du certificat client.
+# Tout ce qui n'est pas listé est refusé.
+
+# Objets (caméras, barrière...) : chacun publie seulement sous son propre nom et ne reçoit que ses propres commandes.
+# Une caméra compromise ne peut donc ni se faire passer pour la barrière, ni lire ses commandes.
+pattern write things/%u/status
+pattern write things/%u/datum
+pattern write things/%u/ack
+pattern read things/%u/cmd
+
+# Caméra intérieure : alerte de mauvais stationnement avec photo de preuve
+user camera-interieure
+topic write alerts/+/wrong_parking
+
+# Node-RED : lit les mesures, publie ses alertes en périphérie et son propre statut (objet « passerelle »).
+# Il ne peut pas publier de commande : la barrière n'obéit qu'au backend.
+user passerelle-nodered
+topic read things/+/datum
+topic write alerts/+/+
+topic write things/passerelle/status
+
+# Serveur CoAPS : republie les mesures et statuts des capteurs CoAP (il a vérifié leur identité DTLS)
+user coap-gateway
+topic write things/+/datum
+topic write things/+/status
+
+# Simulateur : joue tous les objets à la fois
+user simulateur
+topic write things/+/status
+topic write things/+/datum
+topic write things/+/ack
+topic write alerts/+/+
+topic read things/+/cmd

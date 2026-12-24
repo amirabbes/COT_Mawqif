@@ -52,16 +52,31 @@ public class ThingManager {
 
     /** things/<thingId>/status : {"state":"online"|"offline"}. */
     public void updateStatus(String thingId, String s) {
-        var state = parse(s).getString("state", Thing.OFFLINE);
+        applyState(thingId, null, parse(s).getString("state", Thing.OFFLINE), thingId + " hors ligne");
+    }
+
+    /**
+     * bridges/<parkingId>/state : "1" quand le pont de la passerelle se connecte au cloud, "0" quand la liaison tombe
+     * (Last Will publié par le broker du cloud). Pendant la coupure, la passerelle garde les messages et les envoie
+     * au retour : l'alerte le dit à l'exploitant.
+     */
+    public void updateBridgeState(String parkingId, String payload) {
+        var state = "1".equals(payload.trim()) ? Thing.ONLINE : Thing.OFFLINE;
+        applyState(Topics.bridgeThing(parkingId), parkingId, state,
+                "Liaison passerelle -> cloud coupée : les messages sont gardés sur la passerelle jusqu'au retour");
+    }
+
+    private void applyState(String thingId, String parkingId, String state, String offlineMessage) {
         var thing = thingRepository.findById(thingId).map(Versions::bump).orElseGet(() -> Thing.of(thingId));
         var wasOnline = Thing.ONLINE.equals(thing.getState());
         thing.setState(state);
         thing.setLastSeen(Instant.now());
+        if (parkingId != null) thing.setParkingId(parkingId);
         thingRepository.save(thing);
         webSocketManager.broadcast("thing_status", ThingDto.from(thing), WebSocketManager.ADMIN);
 
         if (wasOnline && Thing.OFFLINE.equals(state) && thing.getParkingId() != null) {
-            alertManager.raise(thing.getParkingId(), "thing_offline", null, null, thingId + " hors ligne");
+            alertManager.raise(thing.getParkingId(), "thing_offline", null, null, offlineMessage);
         }
     }
 

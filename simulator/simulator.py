@@ -7,8 +7,11 @@ sans caméras ni Raspberry Pi.
 Utilisation (depuis la racine du dépôt) :
     pip install -r simulator/requirements.txt
     python simulator/simulator.py                  # MQTT simple, port 1883
-    python simulator/simulator.py --tls            # MQTT sécurisé, port 1882
+    python simulator/simulator.py --tls            # TLS 1.3 mutuel (mTLS) vers le cloud, port 1882,
+                                                   # certificat client infra/certs/clients/simulateur.crt
     python simulator/simulator.py --count 20       # s'arrête après 20 événements
+    python simulator/simulator.py --capteurs coap  # places et capteur de distance en CoAP (passerelle CoAP)
+    docker compose --profile gateway run --rm simulator --capteurs coaps --passerelle nodered   # CoAP/DTLS
 
 Le nom d'utilisateur et le mot de passe sont lus dans le fichier .env
 (MQTT_USER et MQTT_PASSWORD).
@@ -18,11 +21,17 @@ Topics utilisés (même convention que le backend du prof) :
     things/<objet>/datum             données : voiture détectée, état d'une place...
     alerts/<parking>/<type>          alertes : parking_full, wrong_parking (avec photo de preuve PNG)
 
+Capteurs en CoAP (--capteurs coap / coaps) : les places (place-NN) et le capteur de distance envoient leurs
+mesures au serveur CoAP de la passerelle (coap-gateway, docker compose --profile gateway up -d), qui les republie
+sur MQTT. coaps = DTLS 1.2 avec une clé par capteur (dérivée de COAP_PSK_SECRET) : il faut le module DTLSSocket,
+compilé dans l'image Docker du simulateur. coap (sans DTLS) suppose COAP_ALLOW_PLAIN=true sur la passerelle.
+
 Pour la démonstration des notifications : réserver une plaque dans la PWA automobiliste, puis lancer
     python simulator/simulator.py --plates "123 TUN 4567"
 la moitié des voitures qui arrivent portent alors une de ces plaques.
 """
 import argparse
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -59,6 +68,76 @@ def now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def device_psk(secret: str, identity: str) -> str:
+    """Clé DTLS d'un capteur : même calcul que la passerelle (coap-gateway/coap_gateway/rules.py)."""
+    return hmac.new(secret.encode(), identity.encode(), hashlib.sha256).digest()[:16].hex()
+
+
+class MqttSensors:
+    """Capteurs reliés directement au broker MQTT (comportement historique)."""
+    protocol = "MQTT"
+
+    def __init__(self, publish):
+        self._publish = publish
+
+    def send(self, thing: str, kind: str, payload: dict) -> None:
+        self._publish(f"things/{thing}/{kind}", payload)
+
+
+class CoapSensors:
+    """Capteurs reliés au serveur CoAP de la passerelle : POST .../datum, PUT .../status.
+
+    aiocoap est asynchrone : il tourne dans son propre fil, le simulateur reste simple.
+    """
+
+    def __init__(self, host: str, secure: bool, secret: str, things: list[str]):
+        try:
+            import aiocoap  # noqa: F401  (importé seulement en mode CoAP)
+        except ImportError:
+            sys.exit("Mode CoAP : pip install aiocoap  (et DTLSSocket pour coaps, ou utiliser l'image Docker du simulateur)")
+        self.protocol = "CoAPS (DTLS 1.2)" if secure else "CoAP"
+        self.base = f"{'coaps' if secure else 'coap'}://{host}"
+        self.loop = asyncio.new_event_loop()
+        threading.Thread(target=self.loop.run_forever, daemon=True).start()
+        self.context = self._run(self._create(secure, secret, things))
+
+    def _run(self, coroutine, timeout: float = 20):
+        return asyncio.run_coroutine_threadsafe(coroutine, self.loop).result(timeout)
+
+    async def _create(self, secure: bool, secret: str, things: list[str]):
+        import aiocoap
+        if not secure:
+            return await aiocoap.Context.create_client_context()
+        if not secret:
+            sys.exit("Mode coaps : COAP_PSK_SECRET manquant (fichier .env).")
+        context = await aiocoap.Context.create_client_context(transports=["tinydtls"])
+        # Une identité et une clé par capteur : la passerelle vérifie que place-03 n'écrit que pour place-03.
+        context.client_credentials.load_from_dict({
+            f"{self.base}/things/{t}/*": {"dtls": {"psk": {"hex": device_psk(secret, t)}, "client-identity": {"ascii": t}}}
+            for t in things})
+        return context
+
+    async def _request(self, method: str, uri: str, payload: bytes):
+        import aiocoap
+        from aiocoap.numbers.contentformat import ContentFormat
+        message = aiocoap.Message(code=getattr(aiocoap, method), uri=uri, payload=payload,
+                                  content_format=ContentFormat.JSON)
+        return await self.context.request(message).response
+
+    def send(self, thing: str, kind: str, payload: dict) -> None:
+        text = json.dumps(payload, ensure_ascii=False)
+        method = "POST" if kind == "datum" else "PUT"
+        uri = f"{self.base}/things/{thing}/{kind}"
+        try:
+            response = self._run(self._request(method, uri, text.encode()))
+        except Exception as e:  # noqa: BLE001  (délai dépassé, poignée de main DTLS refusée...)
+            print(f"!! {method} {uri} : pas de réponse ({type(e).__name__}). La passerelle CoAP tourne-t-elle ?")
+            return
+        ok = response.code.is_successful()
+        print(f"{'=>' if ok else '!!'} {method} {uri}  {text}  [{response.code}"
+              f"{'' if ok else ' ' + response.payload.decode('utf-8', 'replace')}]")
+
+
 def random_plate() -> str:
     return f"{random.randint(100, 999)} TUN {random.randint(1000, 9999)}"
 
@@ -67,8 +146,10 @@ class Simulator:
     DEVICES = ["camera-entree", "camera-interieure", "capteur-distance", "barriere"]
 
     def __init__(self, client: mqtt.Client, parking: str, slots: int, plates: list[str] | None = None,
-                 gateway_rules: bool = True):
+                 gateway_rules: bool = True, sensors=None):
         self.client = client
+        # Places et capteur de distance : MQTT direct, ou CoAP via la passerelle (CoapSensors)
+        self.sensors = sensors or MqttSensors(self.publish)
         # Vrai : le simulateur joue aussi la passerelle (alerte parking_full). Faux : Node-RED s'en charge.
         self.gateway_rules = gateway_rules
         self.parking = parking
@@ -86,15 +167,28 @@ class Simulator:
         self.client.publish(topic, text, qos=1).wait_for_publish(timeout=5)
         print(f"-> {topic}  {text}")
 
+    def coap_things(self) -> list[str]:
+        return ["capteur-distance"] + [f"place-{n:02d}" for n in range(1, self.slots + 1)]
+
     def heartbeat(self) -> None:
+        coap = not isinstance(self.sensors, MqttSensors)
         for device in self.DEVICES:
+            if coap and device == "capteur-distance":
+                continue
             self.publish(f"things/{device}/status", {"state": "online", "ts": now()})
+        if coap:  # CoAP n'a pas de Last Will : la passerelle déclare hors ligne un capteur muet
+            for thing in self.coap_things():
+                self.sensors.send(thing, "status", {"state": "online", "ts": now()})
 
     def free_slots(self) -> list[int]:
         return [n for n in range(1, self.slots + 1) if n not in self.occupied]
 
     def car_arrives(self) -> None:
         plate = self.next_plate()
+        # Le capteur de distance de l'entrée détecte le véhicule, puis la caméra lit la plaque.
+        self.sensors.send("capteur-distance", "datum",
+                          {"event": "distance_reading", "parking": self.parking,
+                           "distance_cm": round(random.uniform(25, 80), 1), "ts": now()})
         self.publish("things/camera-entree/datum",
                      {"event": "vehicle_entered", "parking": self.parking,
                       "plate": plate, "ts": now()})
@@ -107,14 +201,14 @@ class Simulator:
         time.sleep(0.5)  # le temps de rejoindre la place
         slot = random.choice(free)
         self.occupied[slot] = plate
-        self.publish(f"things/place-{slot:02d}/datum",
+        self.sensors.send(f"place-{slot:02d}", "datum",
                      {"event": "slot_state", "parking": self.parking, "slot": slot,
                       "state": "occupied", "plate": plate, "ts": now()})
 
     def car_leaves(self) -> None:
         slot = random.choice(list(self.occupied))
         plate = self.occupied.pop(slot)
-        self.publish(f"things/place-{slot:02d}/datum",
+        self.sensors.send(f"place-{slot:02d}", "datum",
                      {"event": "slot_state", "parking": self.parking, "slot": slot,
                       "state": "free", "plate": plate, "ts": now()})
         time.sleep(0.5)
@@ -171,10 +265,11 @@ class Simulator:
 def connect(args) -> mqtt.Client:
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="mawqif-simulator")
     user, password = os.environ.get("MQTT_USER"), os.environ.get("MQTT_PASSWORD")
-    if user:
+    if user and not args.tls:  # en mTLS, l'identité est le certificat client (CN), pas un mot de passe
         client.username_pw_set(user, password)
     if args.tls:
-        client.tls_set(ca_certs=str(args.ca), cert_reqs=ssl.CERT_REQUIRED)
+        client.tls_set(ca_certs=str(args.ca), certfile=str(args.cert), keyfile=str(args.key),
+                       cert_reqs=ssl.CERT_REQUIRED, tls_version=ssl.PROTOCOL_TLS_CLIENT)
     if args.passerelle == "simulateur":
         client.will_set("things/passerelle/status", json.dumps({"state": "offline"}), qos=1)
 
@@ -196,17 +291,24 @@ def connect(args) -> mqtt.Client:
         client.loop_stop()
         sys.exit(f"Connexion refusée ou sans réponse ({result.get('rc')}).\n"
                  "Vérifiez MQTT_USER / MQTT_PASSWORD dans .env.")
-    print(f"Connecté à {args.host}:{args.port} ({'TLS' if args.tls else 'sans TLS'})")
+    print(f"Connecté à {args.host}:{args.port} ({'TLS mutuel, certificat ' + args.cert.stem if args.tls else 'sans TLS'})")
     return client
 
 
 def main() -> None:
     load_env(ROOT / ".env")
     p = argparse.ArgumentParser(description="Simulateur d'événements MQTT pour Mawqif")
-    p.add_argument("--host", default="localhost")
-    p.add_argument("--port", type=int, help="1883 par défaut, 1882 avec --tls")
-    p.add_argument("--tls", action="store_true", help="connexion sécurisée (TLS 1.3)")
-    p.add_argument("--ca", type=Path, default=ROOT / "infra" / "certs" / "ca.crt")
+    p.add_argument("--host", default=os.environ.get("MQTT_HOST", "localhost"), help="broker MQTT")
+    env = os.environ.get
+    p.add_argument("--port", type=int, default=int(env("MQTT_PORT")) if env("MQTT_PORT") else None,
+                   help="1883 par défaut, 1882 avec --tls")
+    p.add_argument("--tls", action="store_true", default=env("MQTT_TLS", "").lower() in ("1", "true"),
+                   help="TLS 1.3 mutuel (mTLS) : le simulateur présente son certificat client")
+    certs = ROOT / "infra" / "certs"
+    p.add_argument("--ca", type=Path, default=Path(env("MQTT_CA", certs / "ca.crt")))
+    p.add_argument("--cert", type=Path, default=Path(env("MQTT_CERT", certs / "clients" / "simulateur.crt")),
+                   help="certificat client (mTLS)")
+    p.add_argument("--key", type=Path, default=Path(env("MQTT_KEY", certs / "clients" / "simulateur.key")))
     p.add_argument("--parking", default="parking-1")
     p.add_argument("--slots", type=int, default=10, help="nombre de places")
     p.add_argument("--interval", type=float, default=3.0, help="secondes entre deux événements")
@@ -216,6 +318,10 @@ def main() -> None:
     p.add_argument("--passerelle", choices=["simulateur", "nodered"], default="simulateur",
                    help="qui applique les règles en périphérie (parking complet, statut de la passerelle) : "
                         "le simulateur, ou Node-RED (docker compose --profile gateway up -d)")
+    p.add_argument("--capteurs", choices=["mqtt", "coap", "coaps"], default="mqtt",
+                   help="protocole des places et du capteur de distance : MQTT direct, ou CoAP vers la passerelle "
+                        "(coaps = DTLS 1.2)")
+    p.add_argument("--coap-host", default=os.environ.get("COAP_HOST", "localhost"), help="passerelle CoAP")
     args = p.parse_args()
     args.port = args.port or (1882 if args.tls else 1883)
     if args.seed is not None:
@@ -224,6 +330,10 @@ def main() -> None:
     client = connect(args)
     sim = Simulator(client, args.parking, args.slots, [p.strip().upper() for p in args.plates.split(",") if p.strip()],
                     gateway_rules=args.passerelle == "simulateur")
+    if args.capteurs != "mqtt":
+        sim.sensors = CoapSensors(args.coap_host, args.capteurs == "coaps", os.environ.get("COAP_PSK_SECRET", ""),
+                                  sim.coap_things())
+    print(f"Capteurs (places, distance) : {getattr(sim.sensors, 'protocol', 'MQTT')}")
     # La barrière simulée écoute ses commandes ; on répond dans un autre fil pour ne pas bloquer la boucle MQTT.
     client.message_callback_add(
         "things/+/cmd", lambda _c, _u, msg: threading.Thread(target=sim.on_command, args=(msg.payload,), daemon=True).start())
