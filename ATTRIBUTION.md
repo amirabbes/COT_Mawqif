@@ -46,7 +46,7 @@ Ce document est un livrable obligatoire devant être complété et mis à jour �
 | LLMOps avec Langfuse | Claude (Claude Code) | Profil Docker Compose `llmops` (Langfuse auto-hébergé, adapté du fichier officiel : voir section 3), une trace par requête, rattachement des générations à la version du prompt, scores des contrôles et de l'évaluation, script `scripts/publier_prompts.py`. |
 | Preuve de mauvais stationnement et notifications | Claude (Claude Code) | Backend : entités `Evidence` et `Notification`, `EvidenceRules` (vérification PNG/JPEG, taille, SHA-256) et test JUnit, `NotificationManager`, routes `/alerts/{id}/evidence` et `/notifications` ; simulateur : image PNG générée (`snapshot.py`) jointe à l'alerte ; contrat MQTT et OpenAPI ; cloche et panneau `Notifications.tsx` (PWA automobiliste), photo et empreinte dans l'onglet Alertes (PWA exploitant). |
 | Passerelle Node-RED (règles en périphérie) | Claude (Claude Code) | `infra/nodered/` : flux générés par `generer_flux.py` (occupation locale, parking complet, barrière bloquée, messages hors contrat, statut par Last Will), `settings.js` (identifiants MQTT lus dans l'environnement), service Docker Compose, option `--passerelle nodered` du simulateur. |
-| Web of Things : Thing Descriptions W3C | Claude (Claude Code) | `ThingDescriptions` (une Thing Description TD 1.1 en JSON-LD par objet : propriétés, événements avec formulaires MQTT, action « ouvrir » de la barrière vers le backend), routes `GET /things/{id}/td` et `GET /things/descriptions`, configuration `wot.mqtt.href` / `wot.api.base`, tests JUnit `ThingDescriptionsTest`, bouton « Thing Description » de l'onglet Objets (PWA exploitant), contrat OpenAPI ; validation des 15 TD avec le schéma JSON officiel W3C TD 1.1. |
+| Thing Descriptions W3C | Claude (Claude Code) | `ThingDescriptions` (une Thing Description TD 1.1 en JSON-LD par objet : propriétés, événements avec formulaires MQTT, action « ouvrir » de la barrière vers le backend), routes `GET /things/{id}/td` et `GET /things/descriptions`, configuration `wot.mqtt.href` / `wot.api.base`, tests JUnit `ThingDescriptionsTest`, bouton « Thing Description » de l'onglet Objets (PWA exploitant), contrat OpenAPI ; validation des 15 TD avec le schéma JSON officiel W3C TD 1.1. |
 | Diagnostic du déploiement et procédures | Claude (Claude Code) | Analyse d'un site en ligne « injoignable » (certificat intercepté par un pare-feu Fortinet, catégorie « Dynamic DNS »), du refus de connexion en production (mots de passe aléatoires générés par Terraform), du push refusé (droit `workflow` du jeton GitHub) ; procédure de mise à jour sans Terraform (console AWS, `aws login`) ajoutée aux README. |
 | Passerelle CoAPS (CoAP / DTLS 1.2) | Claude (Claude Code) | `coap-gateway/` : serveur CoAP sur DTLS 1.2 (une clé par capteur dérivée d'un secret, contrôle de l'identité et des messages, republication sur MQTT, détection des capteurs muets), tests pytest, image Docker, job CI ; capteurs CoAP du simulateur ; formulaires CoAP des Thing Descriptions. |
 | File d'attente hors ligne | Claude (Claude Code) | `infra/mosquitto-passerelle/` : broker de la passerelle, pont MQTT persistant vers le cloud, état de la liaison (`bridges/<parking>/state`) et alerte de coupure côté backend ; tests de coupure et de redémarrage. |
@@ -60,6 +60,7 @@ Ce document est un livrable obligatoire devant être complété et mis à jour �
 | Renommage `backend/` → `middleware/` | Claude | Déplacement des modules Maven `core`, `iam` et `api`, mise à jour des chemins dans la CI, `.gitignore`, Docker Compose, scripts AWS, README et ARCHITECTURE ; port MongoDB publié sur 27018. |
 | Tests du pipeline backend  | Claude | `tests/pipeline.http` (REST Client : santé, connexion JWT des trois rôles, parkings/ETag, réservations, objets, commande signée de barrière et refus RBAC, alertes), `tests/mongodb-playground.mongodb.js` (état des collections), `scripts/demo-mqtt-pipeline.sh` (publication MQTT de bout en bout via le conteneur Mosquitto). |
 | Correctif changement de domaine sur AWS | Claude | Dans `provision.sh` : échec ClouDNS non bloquant si le domaine pointe déjà vers l'Elastic IP, et reconfiguration automatique de WildFly (suppression du volume `wildfly_conf`, scripts `.cli` rejoués) quand le domaine change ; correction de la détection du swap dans `bootstrap.sh`. |
+| Audit sécurité, interface et optimisation du code | Opencode DeepSeek V4.1 Flash 1214 | Revue du backend (limitation des tentatives de connexion dans l'IAM, corps JSON invalides renvoyés en 400, notifications cohérentes quand l'IAM est désactivée), de l'assistant (purge mémoire de la limitation de débit) et des deux PWA (styles, tailles, responsive, carte en mode sombre) ; simplification des dépôts MongoDB (conversions date/heure mutualisées), sans changement de fonctionnalités. |
 
 
 
@@ -101,7 +102,7 @@ Ce document est un livrable obligatoire devant être complété et mis à jour �
 | **Scripts d'Infra / Déploiement** | 15 % | 85 % | 0 % |
 | **Simulateur / Données / Scénarios** | 10 % | 90 % | 0 % |
 | **Agent IA / LLMOps** | 10 % | 90 % | 0 % |
-| **Vision / lecture de plaques** | 0 % | 100 % | 0 % |
+| **Vision / lecture de plaques** | 20 % | 80 % | 0 % |
 
 
 ---
@@ -111,7 +112,7 @@ Ce document est un livrable obligatoire devant être complété et mis à jour �
 En validant ce fichier sur notre dépôt GitHub, nous certifions sur l'honneur que les déclarations ci-dessus sont exactes, sincères et reflètent fidèlement notre processus de développement. Nous sommes conscients que la falsification de ce document ou la non-maîtrise technique du code déclaré comme "écrit par l'équipe" lors des soutenances entraînera une pénalité immédiate et sévère sur la note globale.
 
 *   [x] **Lu et approuvé par l'ensemble des membres de l'équipe.**
-*   **Date de dernière mise à jour :** 12 / 12 / 2026 
+*   **Date de dernière mise à jour :** 25 / 12 / 2026 
 
 ---
 

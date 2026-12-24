@@ -8,7 +8,6 @@ import jakarta.inject.Inject;
 import org.bson.Document;
 import tn.supcom.cot.iam.entities.Identity;
 
-import java.util.Date;
 import java.util.Optional;
 
 @Dependent
@@ -37,8 +36,7 @@ public class IdentityRepository extends AbstractMongoRepository<Identity> {
         var roles = d.get("roles", Number.class);
         i.setRoles(roles == null ? 0L : roles.longValue());
         i.setProvidedScopes(d.getString("providedScopes"));
-        var created = d.getDate("createdAt");
-        i.setCreatedAt(created == null ? null : created.toInstant());
+        i.setCreatedAt(instant(d.getDate("createdAt")));
         return i;
     }
 
@@ -49,6 +47,6 @@ public class IdentityRepository extends AbstractMongoRepository<Identity> {
                 .append("passwordHash", i.getPasswordHash())
                 .append("roles", i.getRoles())
                 .append("providedScopes", i.getProvidedScopes())
-                .append("createdAt", i.getCreatedAt() == null ? null : Date.from(i.getCreatedAt()));
+                .append("createdAt", date(i.getCreatedAt()));
     }
 }

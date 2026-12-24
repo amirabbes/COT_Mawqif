@@ -7,7 +7,6 @@ import org.bson.Document;
 import tn.supcom.cot.api.entities.ParkingSlot;
 
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.List;
 
 @Dependent
@@ -32,8 +31,7 @@ public class ParkingSlotRepository extends AbstractMongoRepository<ParkingSlot> 
         slot.setNumber(document.getInteger("number", 0));
         slot.setState(document.getString("state"));
         slot.setPlate(document.getString("plate"));
-        var updatedAt = document.getDate("updatedAt");
-        slot.setUpdatedAt(updatedAt == null ? null : updatedAt.toInstant());
+        slot.setUpdatedAt(instant(document.getDate("updatedAt")));
         return slot;
     }
 
@@ -44,6 +42,6 @@ public class ParkingSlotRepository extends AbstractMongoRepository<ParkingSlot> 
                 .append("number", slot.getNumber())
                 .append("state", slot.getState())
                 .append("plate", slot.getPlate())
-                .append("updatedAt", slot.getUpdatedAt() == null ? null : Date.from(slot.getUpdatedAt()));
+                .append("updatedAt", date(slot.getUpdatedAt()));
     }
 }

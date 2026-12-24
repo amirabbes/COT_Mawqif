@@ -9,7 +9,6 @@ import tn.supcom.cot.api.entities.Visit;
 
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.List;
 import java.util.Optional;
 
@@ -39,7 +38,7 @@ public class VisitRepository extends AbstractMongoRepository<Visit> {
      * Sert aux KPI et à la reconstitution de l'occupation (OccupancyForecast).
      */
     public List<Visit> findActiveSince(String parkingId, Instant since) {
-        var from = Date.from(since);
+        var from = date(since);
         var filter = new Document("parkingId", parkingId).append("$or", List.of(
                 new Document("entryAt", new Document("$gte", from)),
                 new Document("exitAt", new Document("$gte", from)),
@@ -89,13 +88,5 @@ public class VisitRepository extends AbstractMongoRepository<Visit> {
                 .append("exitAt", date(v.getExitAt()))
                 .append("durationSeconds", v.getDurationSeconds())
                 .append("amount", v.getAmount());
-    }
-
-    private static Instant instant(Date date) {
-        return date == null ? null : date.toInstant();
-    }
-
-    private static Date date(Instant instant) {
-        return instant == null ? null : Date.from(instant);
     }
 }

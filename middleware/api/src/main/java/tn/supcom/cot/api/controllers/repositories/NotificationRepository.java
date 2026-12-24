@@ -8,7 +8,6 @@ import org.bson.Document;
 import tn.supcom.cot.api.entities.Notification;
 
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.List;
 
 @Dependent
@@ -38,10 +37,8 @@ public class NotificationRepository extends AbstractMongoRepository<Notification
         n.setPlate(d.getString("plate"));
         n.setSlot(d.getInteger("slot"));
         n.setEvidence(Boolean.TRUE.equals(d.getBoolean("evidence")));
-        var created = d.getDate("createdAt");
-        n.setCreatedAt(created == null ? null : created.toInstant());
-        var read = d.getDate("readAt");
-        n.setReadAt(read == null ? null : read.toInstant());
+        n.setCreatedAt(instant(d.getDate("createdAt")));
+        n.setReadAt(instant(d.getDate("readAt")));
         return n;
     }
 
@@ -57,7 +54,7 @@ public class NotificationRepository extends AbstractMongoRepository<Notification
                 .append("plate", n.getPlate())
                 .append("slot", n.getSlot())
                 .append("evidence", n.isEvidence())
-                .append("createdAt", n.getCreatedAt() == null ? null : Date.from(n.getCreatedAt()))
-                .append("readAt", n.getReadAt() == null ? null : Date.from(n.getReadAt()));
+                .append("createdAt", date(n.getCreatedAt()))
+                .append("readAt", date(n.getReadAt()));
     }
 }

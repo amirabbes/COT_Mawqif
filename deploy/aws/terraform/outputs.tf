@@ -49,3 +49,14 @@ output "driver_password" {
   value       = random_password.seed["driver"].result
   sensitive   = true
 }
+
+output "gateway_mqtt_url" {
+  description = "Adresse du broker pour la Raspberry Pi (MQTT sur WebSocket sécurisé)."
+  value       = "wss://${local.domain}/mqtt"
+}
+
+output "gateway_mqtt_password" {
+  description = "Mot de passe du compte MQTT « gateway » : terraform output -raw gateway_mqtt_password"
+  value       = random_password.mqtt_gateway.result
+  sensitive   = true
+}

@@ -1,0 +1,7 @@
+# Droits du compte « gateway » sur l'écouteur public (WebSocket). Il observe et signale : jamais de commande.
+user gateway
+topic write things/+/status
+topic write things/+/datum
+topic write things/+/ack
+topic write alerts/+/+
+topic read things/barriere/cmd

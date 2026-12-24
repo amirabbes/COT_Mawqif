@@ -7,7 +7,9 @@ import org.bson.Document;
 import org.eclipse.microprofile.config.ConfigProvider;
 import tn.supcom.cot.core.entities.NosqlEntity;
 
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 import java.util.Optional;
 
@@ -50,5 +52,13 @@ abstract class AbstractMongoRepository<T extends NosqlEntity> {
     protected static void restoreBaseFields(NosqlEntity entity, Document document) {
         entity.setId(document.getString("_id"));
         entity.restoreVersion(document.getLong("version") == null ? 0L : document.getLong("version"));
+    }
+
+    protected static Date date(Instant instant) {
+        return instant == null ? null : Date.from(instant);
+    }
+
+    protected static Instant instant(Date date) {
+        return date == null ? null : date.toInstant();
     }
 }

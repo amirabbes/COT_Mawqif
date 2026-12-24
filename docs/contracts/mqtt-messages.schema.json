@@ -15,6 +15,10 @@
       "properties": {
         "state": { "enum": ["online", "offline"] },
         "ts": { "$ref": "#/$defs/ts" },
+        "parking": {
+          "type": "string",
+          "description": "Parking auquel l'objet est rattaché (ex. parking-1)."
+        },
         "fw": { "type": "string" }
       },
       "additionalProperties": false

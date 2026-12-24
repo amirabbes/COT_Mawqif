@@ -58,7 +58,7 @@ export default function App() {
 
   return (
     <>
-      <header className="app-header" style={{ minHeight: 60 }}>
+      <header className="app-header">
         <div className="brand">
           <div className="logo">P</div>
           <div>
@@ -75,7 +75,7 @@ export default function App() {
             <span className="avatar">{me?.username.slice(0, 1) ?? '·'}</span>
             <span className="who">
               {me?.username ?? '…'}
-              {me && <span style={{ color: '#a9b8d0' }}> · {me.roles.map((r) => ROLE_LABEL[r] ?? r).join(', ')}</span>}
+              {me && <span className="role"> · {me.roles.map((r) => ROLE_LABEL[r] ?? r).join(', ')}</span>}
             </span>
             <button className="icon-btn" onClick={logout} title="Se déconnecter" aria-label="Se déconnecter">
               <Icon name="logout" size={16} />

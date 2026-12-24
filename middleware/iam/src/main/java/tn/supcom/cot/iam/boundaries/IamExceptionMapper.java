@@ -1,5 +1,6 @@
 package tn.supcom.cot.iam.boundaries;
 
+import jakarta.json.JsonException;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.ext.ExceptionMapper;
@@ -22,7 +23,7 @@ public class IamExceptionMapper implements ExceptionMapper<Throwable> {
             status = wae.getResponse().getStatus();
             title = Response.Status.fromStatusCode(status) != null
                     ? Response.Status.fromStatusCode(status).getReasonPhrase() : "Error";
-        } else if (e instanceof IllegalArgumentException) {
+        } else if (e instanceof IllegalArgumentException || isMalformedJson(e)) {
             status = 400;
             title = "Bad Request";
         } else {
@@ -30,6 +31,14 @@ public class IamExceptionMapper implements ExceptionMapper<Throwable> {
             return problem(500, "Internal Server Error", "Erreur interne.");
         }
         return problem(status, title, e.getMessage());
+    }
+
+    /** Corps JSON illisible (souvent enveloppé dans une ProcessingException) : 400 et non 500. */
+    private static boolean isMalformedJson(Throwable e) {
+        for (var cause = e; cause != null; cause = cause.getCause()) {
+            if (cause instanceof JsonException) return true;
+        }
+        return false;
     }
 
     private static Response problem(int status, String title, String detail) {

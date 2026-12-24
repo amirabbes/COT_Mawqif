@@ -50,9 +50,11 @@ public class ThingManager {
                 .orElseThrow(() -> new EntityNotFoundException("Objet introuvable : " + thingId));
     }
 
-    /** things/<thingId>/status : {"state":"online"|"offline"}. */
+    /** things/<thingId>/status : {"state":"online"|"offline", "parking": facultatif}. */
     public void updateStatus(String thingId, String s) {
-        applyState(thingId, null, parse(s).getString("state", Thing.OFFLINE), thingId + " hors ligne");
+        var json = parse(s);
+        applyState(thingId, json.getString("parking", null), json.getString("state", Thing.OFFLINE),
+                thingId + " hors ligne");
     }
 
     /**

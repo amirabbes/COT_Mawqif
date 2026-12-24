@@ -6,8 +6,6 @@ import jakarta.inject.Inject;
 import org.bson.Document;
 import tn.supcom.cot.iam.entities.Grant;
 
-import java.util.Date;
-
 @Dependent
 public class GrantRepository extends AbstractMongoRepository<Grant> {
 
@@ -23,8 +21,7 @@ public class GrantRepository extends AbstractMongoRepository<Grant> {
         g.setTenantId(d.getString("tenantId"));
         g.setIdentityId(d.getString("identityId"));
         g.setApprovedScopes(d.getString("approvedScopes"));
-        var issued = d.getDate("issuanceDateTime");
-        g.setIssuanceDateTime(issued == null ? null : issued.toInstant());
+        g.setIssuanceDateTime(instant(d.getDate("issuanceDateTime")));
         return g;
     }
 
@@ -34,6 +31,6 @@ public class GrantRepository extends AbstractMongoRepository<Grant> {
                 .append("tenantId", g.getTenantId())
                 .append("identityId", g.getIdentityId())
                 .append("approvedScopes", g.getApprovedScopes())
-                .append("issuanceDateTime", g.getIssuanceDateTime() == null ? null : Date.from(g.getIssuanceDateTime()));
+                .append("issuanceDateTime", date(g.getIssuanceDateTime()));
     }
 }

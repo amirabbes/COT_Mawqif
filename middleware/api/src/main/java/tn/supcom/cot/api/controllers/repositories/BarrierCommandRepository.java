@@ -6,8 +6,6 @@ import jakarta.inject.Inject;
 import org.bson.Document;
 import tn.supcom.cot.api.entities.BarrierCommand;
 
-import java.util.Date;
-
 @Dependent
 public class BarrierCommandRepository extends AbstractMongoRepository<BarrierCommand> {
 
@@ -25,10 +23,8 @@ public class BarrierCommandRepository extends AbstractMongoRepository<BarrierCom
         command.setCommand(document.getString("command"));
         command.setReason(document.getString("reason"));
         command.setStatus(document.getString("status"));
-        var issuedAt = document.getDate("issuedAt");
-        command.setIssuedAt(issuedAt == null ? null : issuedAt.toInstant());
-        var expiresAt = document.getDate("expiresAt");
-        command.setExpiresAt(expiresAt == null ? null : expiresAt.toInstant());
+        command.setIssuedAt(instant(document.getDate("issuedAt")));
+        command.setExpiresAt(instant(document.getDate("expiresAt")));
         command.setSig(document.getString("sig"));
         return command;
     }
@@ -41,8 +37,8 @@ public class BarrierCommandRepository extends AbstractMongoRepository<BarrierCom
                 .append("command", command.getCommand())
                 .append("reason", command.getReason())
                 .append("status", command.getStatus())
-                .append("issuedAt", command.getIssuedAt() == null ? null : Date.from(command.getIssuedAt()))
-                .append("expiresAt", command.getExpiresAt() == null ? null : Date.from(command.getExpiresAt()))
+                .append("issuedAt", date(command.getIssuedAt()))
+                .append("expiresAt", date(command.getExpiresAt()))
                 .append("sig", command.getSig());
     }
 }

@@ -24,8 +24,7 @@ public class BlacklistRepository extends AbstractMongoRepository<BlacklistEntry>
         restoreBaseFields(e, d);
         e.setReason(d.getString("reason"));
         e.setAddedBy(d.getString("addedBy"));
-        var created = d.getDate("createdAt");
-        e.setCreatedAt(created == null ? null : created.toInstant());
+        e.setCreatedAt(instant(d.getDate("createdAt")));
         return e;
     }
 
@@ -34,6 +33,6 @@ public class BlacklistRepository extends AbstractMongoRepository<BlacklistEntry>
         return baseDocument(e)
                 .append("reason", e.getReason())
                 .append("addedBy", e.getAddedBy())
-                .append("createdAt", e.getCreatedAt() == null ? null : java.util.Date.from(e.getCreatedAt()));
+                .append("createdAt", date(e.getCreatedAt()));
     }
 }

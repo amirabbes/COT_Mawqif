@@ -6,8 +6,6 @@ import jakarta.inject.Inject;
 import org.bson.Document;
 import tn.supcom.cot.api.entities.Thing;
 
-import java.util.Date;
-
 @Dependent
 public class ThingRepository extends AbstractMongoRepository<Thing> {
 
@@ -23,8 +21,7 @@ public class ThingRepository extends AbstractMongoRepository<Thing> {
         thing.setType(document.getString("type"));
         thing.setParkingId(document.getString("parkingId"));
         thing.setState(document.getString("state"));
-        var lastSeen = document.getDate("lastSeen");
-        thing.setLastSeen(lastSeen == null ? null : lastSeen.toInstant());
+        thing.setLastSeen(instant(document.getDate("lastSeen")));
         thing.setLastDatum(document.getString("lastDatum"));
         return thing;
     }
@@ -35,7 +32,7 @@ public class ThingRepository extends AbstractMongoRepository<Thing> {
                 .append("type", thing.getType())
                 .append("parkingId", thing.getParkingId())
                 .append("state", thing.getState())
-                .append("lastSeen", thing.getLastSeen() == null ? null : Date.from(thing.getLastSeen()))
+                .append("lastSeen", date(thing.getLastSeen()))
                 .append("lastDatum", thing.getLastDatum());
     }
 }

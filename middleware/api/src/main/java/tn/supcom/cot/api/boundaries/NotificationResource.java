@@ -61,8 +61,9 @@ public class NotificationResource {
     }
 
     private String owner(HttpHeaders headers) {
-        return iam.fromAuthorizationHeader(headers.getHeaderString(HttpHeaders.AUTHORIZATION))
-                .map(c -> c.subject())
-                .orElseThrow(() -> new NotAuthorizedException("Jeton Bearer manquant.", "Bearer"));
+        var claims = iam.fromAuthorizationHeader(headers.getHeaderString(HttpHeaders.AUTHORIZATION));
+        if (claims.isPresent()) return claims.get().subject();
+        if (!iam.enabled()) return "anonymous"; // IAM désactivée (débogage), comme ReservationResource
+        throw new NotAuthorizedException("Jeton Bearer manquant.", "Bearer");
     }
 }

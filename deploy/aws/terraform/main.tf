@@ -34,6 +34,7 @@ locals {
     {
       mongo_password         = random_password.mongo.result
       mqtt_password          = random_password.mqtt.result
+      mqtt_gateway_password  = random_password.mqtt_gateway.result
       truststore_password    = random_password.truststore.result
       jwt_secret             = random_password.jwt.result
       command_signing_key    = random_password.command_signing.result
@@ -51,6 +52,12 @@ locals {
 resource "random_password" "mongo" {
   length  = 32
   special = false # le mot de passe est intégré à l'URI MongoDB : pas de caractères spéciaux
+}
+
+# Compte MQTT des objets distants (Raspberry Pi), aux droits limités (infra/mosquitto/acl_public).
+resource "random_password" "mqtt_gateway" {
+  length  = 32
+  special = false
 }
 
 resource "random_password" "mqtt" {
