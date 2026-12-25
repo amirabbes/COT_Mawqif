@@ -3,6 +3,7 @@ package tn.supcom.cot.api.controllers.managers;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Duration;
+import java.time.Instant;
 
 /**
  * Règles d'accès et de tarification, sans base de données ni MQTT : testables seules (AccessRulesTest).
@@ -17,6 +18,12 @@ public final class AccessRules {
     public static final Duration MAX_STAY = Duration.ofHours(24);
     /** Une réservation est honorée à partir de 15 min avant son début. */
     public static final Duration RESERVATION_GRACE = Duration.ofMinutes(15);
+
+    /**
+     * Au-delà, l'événement est arrivé en retard (coupure réseau, backend redémarré) : la voiture n'est plus devant la
+     * barrière. Le passage est enregistré, mais on n'ouvre pas.
+     */
+    public static final Duration MAX_OPENING_DELAY = Duration.ofMinutes(2);
 
     public enum Outcome { ACCEPTED, REFUSED, IGNORED }
 
@@ -61,6 +68,11 @@ public final class AccessRules {
         }
         var message = s.freeSlots() > 0 ? "Places restantes réservées" : "Parking complet";
         return new Decision(Outcome.REFUSED, "parking_full", "plate_refused", message);
+    }
+
+    /** La voiture vue à {@code eventAt} est-elle encore devant la barrière ? */
+    public static boolean mayOpen(Instant eventAt, Instant now) {
+        return Duration.between(eventAt, now).compareTo(MAX_OPENING_DELAY) <= 0;
     }
 
     /**

@@ -90,6 +90,10 @@ Sur le parking, les objets publient sur le broker de la passerelle, relié au cl
 sur la passerelle (sur disque) puis envoyés dans l'ordre au retour. Les commandes arrivées après `expiresAt` sont
 refusées par la barrière.
 
+Le backend a une session MQTT persistante (24 h) : le broker du cloud garde aussi les messages QoS 1 pendant son
+redémarrage. Une entrée ou une sortie reçue plus de 2 minutes après son `ts` est enregistrée, mais n'ouvre pas la
+barrière : la voiture n'est plus devant. Les horloges des caméras doivent donc être à l'heure (NTP).
+
 | Topic | Sens | Qui publie | Retain | Charge utile |
 |---|---|---|---|---|
 | `bridges/<parkingId>/state` | passerelle → backend | le pont Mosquitto (et son *Last Will*) | oui | `1` (liaison active) ou `0` (coupée) — texte, pas du JSON |

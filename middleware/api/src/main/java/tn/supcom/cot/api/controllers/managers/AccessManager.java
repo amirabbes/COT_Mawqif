@@ -107,7 +107,7 @@ public class AccessManager {
         });
         visitRepository.save(visit);
         webSocketManager.broadcast("visit_updated", VisitDto.from(visit), WebSocketManager.ADMIN);
-        openBarrier(parkingId, "entrée automatique : " + plate);
+        openBarrier(parkingId, "entrée automatique : " + plate, at);
     }
 
     /** Message datum "vehicle_exited" : ferme le passage en cours, calcule durée et montant, ouvre la barrière. */
@@ -117,7 +117,7 @@ public class AccessManager {
         var plate = normalizeOrNull(rawPlate);
         if (plate == null) {
             LOG.warning("vehicle_exited : plaque illisible (" + rawPlate + "), barrière ouverte quand même");
-            openBarrier(parkingId, "sortie : plaque illisible");
+            openBarrier(parkingId, "sortie : plaque illisible", at);
             return;
         }
 
@@ -141,8 +141,8 @@ public class AccessManager {
         visit.setExitAt(at);
         visitRepository.save(visit);
         webSocketManager.broadcast("visit_updated", VisitDto.from(visit), WebSocketManager.ADMIN);
-        // On ne retient jamais une voiture à l'intérieur : la sortie est toujours ouverte.
-        openBarrier(parkingId, "sortie : " + plate);
+        // On ne retient jamais une voiture à l'intérieur : la sortie est toujours ouverte (sauf message en retard).
+        openBarrier(parkingId, "sortie : " + plate, at);
     }
 
     public List<Visit> list(String parkingId, String status, String plate, int limit) {
@@ -161,7 +161,11 @@ public class AccessManager {
         }
     }
 
-    private void openBarrier(String parkingId, String reason) {
+    private void openBarrier(String parkingId, String reason, Instant eventAt) {
+        if (!AccessRules.mayOpen(eventAt, Instant.now())) {
+            LOG.warning("Barrière non ouverte, événement reçu en retard (" + eventAt + ") : " + reason);
+            return;
+        }
         try {
             commandManager.get().openBarrier(parkingId, reason);
         } catch (Exception e) {

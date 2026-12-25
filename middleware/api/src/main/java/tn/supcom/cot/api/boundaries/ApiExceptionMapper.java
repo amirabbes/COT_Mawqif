@@ -1,6 +1,7 @@
 package tn.supcom.cot.api.boundaries;
 
 import jakarta.json.JsonException;
+import jakarta.json.bind.JsonbException;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
@@ -41,10 +42,10 @@ public class ApiExceptionMapper implements ExceptionMapper<Throwable> {
         return problem(status, title, e.getMessage());
     }
 
-    /** Corps JSON illisible (souvent enveloppé dans une ProcessingException) : 400 et non 500. */
+    /** Corps JSON illisible ou de la mauvaise forme (souvent enveloppé dans une ProcessingException) : 400 et non 500. */
     private static boolean isMalformedJson(Throwable e) {
         for (var cause = e; cause != null; cause = cause.getCause()) {
-            if (cause instanceof JsonException) return true;
+            if (cause instanceof JsonException || cause instanceof JsonbException) return true;
         }
         return false;
     }

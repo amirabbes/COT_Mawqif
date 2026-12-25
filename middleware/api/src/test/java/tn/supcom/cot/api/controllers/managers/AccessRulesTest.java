@@ -6,9 +6,12 @@ import tn.supcom.cot.api.controllers.managers.AccessRules.Situation;
 
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.time.Instant;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AccessRulesTest {
 
@@ -75,6 +78,14 @@ class AccessRulesTest {
         var d = AccessRules.decide(new Situation(false, false, false, false, false, 5, 0));
         assertEquals(Outcome.REFUSED, d.outcome());
         assertEquals("invalid_plate", d.code());
+    }
+
+    @Test
+    void lateEventDoesNotOpenBarrier() {
+        var now = Instant.parse("2026-12-25T10:00:00Z");
+        assertTrue(AccessRules.mayOpen(now.minusSeconds(5), now));
+        assertTrue(AccessRules.mayOpen(now.plusSeconds(5), now)); // horloge de la caméra un peu en avance
+        assertFalse(AccessRules.mayOpen(now.minusSeconds(600), now));
     }
 
     @Test

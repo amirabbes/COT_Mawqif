@@ -2,17 +2,19 @@ package tn.supcom.cot.api.controllers.managers;
 
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
+import jakarta.annotation.Resource;
 import jakarta.ejb.LocalBean;
 import jakarta.ejb.Singleton;
 import jakarta.ejb.Startup;
+import jakarta.enterprise.concurrent.ManagedScheduledExecutorService;
 import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
 import org.eclipse.microprofile.config.Config;
 import org.eclipse.microprofile.config.ConfigProvider;
-import org.eclipse.paho.mqttv5.client.IMqttAsyncClient;
 import org.eclipse.paho.mqttv5.client.IMqttToken;
 import org.eclipse.paho.mqttv5.client.MqttAsyncClient;
 import org.eclipse.paho.mqttv5.client.MqttCallback;
+import org.eclipse.paho.mqttv5.client.MqttClientException;
 import org.eclipse.paho.mqttv5.client.MqttConnectionOptions;
 import org.eclipse.paho.mqttv5.client.MqttDisconnectResponse;
 import org.eclipse.paho.mqttv5.client.persist.MemoryPersistence;
@@ -27,7 +29,7 @@ import javax.net.ssl.TrustManagerFactory;
 import java.io.FileInputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
-import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -38,7 +40,11 @@ import java.util.logging.Logger;
  * Corrections par rapport à cot.zip :
  *  - l'identifiant client utilise bien mqtt.client.id (avant : "null#uuid") ;
  *  - on s'abonne aussi à datum et ack (avant : datum n'était jamais reçu) ;
- *  - les abonnements sont refaits à chaque (re)connexion (cleanStart = true) ;
+ *  - les abonnements sont refaits à chaque (re)connexion ;
+ *  - session persistante (identifiant fixe, cleanStart = false) : le broker garde les messages QoS 1 reçus pendant un
+ *    redémarrage du backend et les envoie au retour. Un seul backend à la fois par identifiant (mqtt.client.id) ;
+ *  - broker absent au démarrage : l'API démarre quand même et la connexion est réessayée ;
+ *  - à l'arrêt, le client est vraiment fermé : sinon il se reconnectait seul après un redéploiement ;
  *  - une exception dans un message ne coupe plus le client.
  * mTLS : si mqtt.broker.keystore.path est défini, le backend présente son certificat client (CN=cot-middleware) ;
  * le broker en fait son identité et applique infra/mosquitto/acl.
@@ -61,7 +67,17 @@ public class MqttManager implements MqttCallback {
     private final String keyStorePassword = config.getOptionalValue("mqtt.broker.keystore.password", String.class)
             .orElse(trustStorePassword);
 
-    private IMqttAsyncClient mqttClient;
+    /** Durée pendant laquelle le broker garde la session (et les messages) d'un backend absent. */
+    private static final long SESSION_EXPIRY_SECONDS = 24 * 3600;
+
+    private static final long CONNECT_TIMEOUT_MS = 10_000;
+    private static final long RETRY_SECONDS = 5;
+
+    @Resource
+    private ManagedScheduledExecutorService executor;
+    private MqttAsyncClient mqttClient;
+    private MqttConnectionOptions options;
+    private volatile boolean stopping;
 
     @Inject
     private ThingManager thingManager;
@@ -83,20 +99,35 @@ public class MqttManager implements MqttCallback {
             var tlsContext = SSLContext.getInstance("TLSv1.3");
             tlsContext.init(keyManagers(), tmf.getTrustManagers(), null);
 
-            var clientId = "%s#%s".formatted(configuredClientId, UUID.randomUUID());
-            mqttClient = new MqttAsyncClient(mqttBrokerUrl, clientId, new MemoryPersistence());
+            mqttClient = new MqttAsyncClient(mqttBrokerUrl, configuredClientId, new MemoryPersistence());
             mqttClient.setCallback(this); // avant connect() : sinon connectComplete n'est pas appelé
 
-            final var options = new MqttConnectionOptions();
-            options.setCleanStart(true);
+            options = new MqttConnectionOptions();
+            options.setCleanStart(false);
+            options.setSessionExpiryInterval(SESSION_EXPIRY_SECONDS);
             options.setUserName(mqttUsername);
             options.setPassword(mqttPassword.getBytes(StandardCharsets.UTF_8));
             options.setAutomaticReconnect(true);
+            options.setMaxReconnectDelay(15_000);   // ms (128 s par défaut)
             options.setSocketFactory(tlsContext.getSocketFactory());
 
-            mqttClient.connect(options).waitForCompletion();
         } catch (Exception e) {
-            throw new RuntimeException("MQTT Client Initialisation Failed!", e);
+            throw new RuntimeException("MQTT Client Initialisation Failed!", e); // certificats ou configuration
+        }
+        connect();
+    }
+
+    /**
+     * Première connexion. Broker injoignable : on réessaie en arrière-plan, sinon toute l'API resterait arrêtée.
+     * Ensuite, les reconnexions sont faites par le client lui-même (automaticReconnect).
+     */
+    private void connect() {
+        if (stopping || mqttClient.isConnected()) return;
+        try {
+            mqttClient.connect(options).waitForCompletion(CONNECT_TIMEOUT_MS);
+        } catch (MqttException e) {
+            LOG.warning("MQTT : broker injoignable, nouvel essai dans " + RETRY_SECONDS + " s (" + e.getMessage() + ")");
+            if (!stopping) executor.schedule(this::connect, RETRY_SECONDS, TimeUnit.SECONDS);
         }
     }
 
@@ -118,11 +149,18 @@ public class MqttManager implements MqttCallback {
 
     @PreDestroy
     public void cleanUp() {
-        if (mqttClient != null && mqttClient.isConnected()) {
-            try {
-                mqttClient.disconnect();
-            } catch (MqttException ignore) {
-            }
+        stopping = true;
+        if (mqttClient == null) return;
+        options.setAutomaticReconnect(false); // même si la liaison est coupée à cet instant
+        try {
+            if (mqttClient.isConnected()) mqttClient.disconnect(1000).waitForCompletion(3000);
+        } catch (MqttException e) {
+            LOG.log(Level.FINE, "MQTT : déconnexion incomplète", e);
+        }
+        try {
+            mqttClient.close(true);
+        } catch (MqttException e) {
+            LOG.log(Level.WARNING, "MQTT : fermeture du client impossible", e);
         }
     }
 
@@ -149,7 +187,9 @@ public class MqttManager implements MqttCallback {
     }
 
     @Override
-    public void messageArrived(String topic, MqttMessage message) {
+    public void messageArrived(String topic, MqttMessage message) throws MqttException {
+        // Arrêt en cours : une exception évite l'accusé de réception, le broker renverra le message au prochain démarrage.
+        if (stopping) throw new MqttException(MqttClientException.REASON_CODE_CLIENT_DISCONNECTING);
         var parts = topic.split("/");
         var payload = message.getPayload();
         try {
