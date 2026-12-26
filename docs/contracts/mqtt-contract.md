@@ -35,13 +35,13 @@ Le champ `event` choisit la variante.
 
 | `event` | Publié par | Champs obligatoires | Sens métier |
 |---|---|---|---|
-| `vehicle_entered` | `camera-entree` | `parking`, `plate`, `ts` | plaque lue à l'entrée : le backend décide |
+| `vehicle_entered` | `camera-entree` | `parking`, `plate`, `ts` | plaque lue à l'entrée : le backend décide (réservation à cette heure, sauf `RESERVATION_REQUIRED=false`) |
 | `vehicle_exited` | `camera-entree` | `parking`, `plate`, `ts` | plaque lue à la sortie : durée calculée |
 | `slot_state` | `place-NN` | `parking`, `slot`, `state` (`free`/`occupied`), `ts` | état d'une place |
 | `distance_reading` | `capteur-distance` | `parking`, `distance_cm`, `ts` | mesure brute (optionnel) |
 | `barrier_state` | `barriere` | `parking`, `state` (`open`/`closed`), `ts` | position réelle de la barrière |
 
-`camera-entree` est le service vision de la passerelle (`vision/`, lecture des plaques tunisiennes) ou le simulateur.
+`camera-entree` est la caméra de la Raspberry Pi (`gateway/`, avec la lecture de plaques de `vision/`), le service vision seul ou le simulateur.
 La vision ajoute `confidence` (0 à 1, confiance moyenne des lectures retenues) et ne publie une plaque qu'après
 plusieurs lectures identiques ; une plaque qui n'est pas au format `123 TUN 4567` n'est jamais publiée.
 
@@ -125,7 +125,7 @@ Règles de l'objet qui reçoit la commande :
 {"cmdId":"019a6c3e-7b1a-7c2e-8f10-2d4b9c1e5a77","result":"executed","ts":"2026-11-10T08:30:01Z"}
 ```
 
-La clé de signature est partagée en développement (variable `COMMAND_SIGNING_KEY` du `.env`). En plus, seul le backend (certificat `cot-middleware`) a le droit de publier sur `things/+/cmd` (ACL des brokers). Prévu plus tard : signature asymétrique.
+La clé de signature est partagée entre le backend et la barrière : `command.signing.key` en développement, générée par Terraform sur AWS (`*_COMMAND_KEY` sur la Raspberry Pi). En plus, seul le backend (certificat `cot-middleware`) a le droit de publier sur `things/+/cmd` (ACL des brokers). Prévu plus tard : signature asymétrique.
 
 ## Règles en périphérie (passerelle Node-RED)
 

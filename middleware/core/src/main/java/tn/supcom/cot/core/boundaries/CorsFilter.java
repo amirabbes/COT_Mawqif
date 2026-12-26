@@ -1,4 +1,4 @@
-package tn.supcom.cot.api.boundaries;
+package tn.supcom.cot.core.boundaries;
 
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerResponseContext;
@@ -11,7 +11,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * Autorise les PWA à appeler l'API. Liste modifiable : cors.allowed.origins (variable CORS_ALLOWED_ORIGINS).
+ * Autorise les PWA à appeler l'API et le service IAM. Liste modifiable : cors.allowed.origins (variable CORS_ALLOWED_ORIGINS).
  * "*" autorise toute origine : acceptable en réseau local de développement car l'API utilise des jetons Bearer
  * (pas de cookies) ; à remplacer par la liste exacte hors développement.
  * cors.enabled=false (variable CORS_ENABLED) désactive ce filtre quand WildFly ajoute déjà les en-têtes CORS

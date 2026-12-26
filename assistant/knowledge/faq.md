@@ -7,13 +7,13 @@ le code du backend (AccessRules, AccessManager, ReservationManager) : les deux f
 ## Faut-il un ticket pour entrer ?
 <!-- mots-clés : ticket, badge, carte, entrer, entrée, besoin -->
 Non, aucun ticket n'est nécessaire. La caméra de l'entrée lit la plaque d'immatriculation et la barrière s'ouvre
-automatiquement si une place est libre ou si la plaque a une réservation en cours.
+automatiquement si la plaque a une réservation en cours.
 
 ## Puis-je entrer avant l'heure de ma réservation ?
 <!-- mots-clés : entrer avec ma réservation, en avance, avant l'heure, arriver tôt, début de la réservation -->
 Oui, à partir de 15 minutes avant l'heure de début de la réservation. La caméra reconnaît la plaque réservée et la
 barrière s'ouvre ; la réservation est alors consommée (elle ne sert qu'une fois). Plus tôt, l'entrée est traitée
-comme une entrée sans réservation : elle est acceptée seulement s'il reste une place libre non réservée.
+comme une entrée sans réservation : elle est refusée.
 
 ## Que se passe-t-il quand l'heure de fin de ma réservation est passée ?
 <!-- mots-clés : réservation dépassée, en retard, fin de réservation, expirée, expire, heure de départ passée -->

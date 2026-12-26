@@ -127,7 +127,7 @@ sequenceDiagram
     Note over B: les places sont ensuite mises à jour par things/place-NN/datum (slot_state)
 ```
 
-*Semaine 3 : la réception, la persistance et la diffusion sont en place ; les règles d'accès (étape « règles d'accès ») arrivent la semaine suivante.*
+Règles d'accès : `AccessRules.java`. Par défaut, une réservation à cette heure est obligatoire (`RESERVATION_REQUIRED`). Code de chaque étape : [`OU_EST_LE_CODE.md`](OU_EST_LE_CODE.md).
 
 ## 5. Modèle de données (MongoDB, base `cot_db`)
 

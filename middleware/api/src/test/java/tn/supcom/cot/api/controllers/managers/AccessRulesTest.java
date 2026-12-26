@@ -17,7 +17,7 @@ class AccessRulesTest {
 
     /** Plaque valide, pas de doublon, pas sur liste noire, pas déjà dedans, sans réservation. */
     private static Situation normal(int free, int pending) {
-        return new Situation(true, false, false, false, false, free, pending);
+        return new Situation(true, false, false, false, false, free, pending, false);
     }
 
     @Test
@@ -46,14 +46,30 @@ class AccessRulesTest {
 
     @Test
     void reservationGetsInEvenWhenFull() {
-        var d = AccessRules.decide(new Situation(true, false, false, false, true, 0, 5));
+        var d = AccessRules.decide(new Situation(true, false, false, false, true, 0, 5, false));
         assertEquals(Outcome.ACCEPTED, d.outcome());
         assertEquals("reservation", d.code());
     }
 
     @Test
+    void withoutReservationIsRefusedWhenRequired() {
+        var d = AccessRules.decide(new Situation(true, false, false, false, false, 5, 0, true));
+        assertEquals(Outcome.REFUSED, d.outcome());
+        assertEquals("no_reservation", d.code());
+        assertEquals("reservation", AccessRules.decide(new Situation(true, false, false, false, true, 5, 0, true)).code());
+    }
+
+    @Test
+    void platesAreWrittenLikeTheCameraReadsThem() {
+        for (var typed : new String[]{"123 TUN 4567", "123TUN4567", " 123-tun-4567 "}) {
+            assertEquals("123 TUN 4567", ReservationManager.normalizePlate(typed));
+        }
+        assertEquals("RS 12345", ReservationManager.normalizePlate("rs 12345"));
+    }
+
+    @Test
     void blacklistWinsOverReservation() {
-        var d = AccessRules.decide(new Situation(true, false, true, false, true, 5, 0));
+        var d = AccessRules.decide(new Situation(true, false, true, false, true, 5, 0, false));
         assertEquals(Outcome.REFUSED, d.outcome());
         assertEquals("blacklisted", d.code());
         assertEquals("unauthorized_access", d.alertType());
@@ -61,21 +77,21 @@ class AccessRulesTest {
 
     @Test
     void plateAlreadyInsideIsSuspicious() {
-        var d = AccessRules.decide(new Situation(true, false, false, true, false, 5, 0));
+        var d = AccessRules.decide(new Situation(true, false, false, true, false, 5, 0, false));
         assertEquals(Outcome.REFUSED, d.outcome());
         assertEquals("unauthorized_access", d.alertType());
     }
 
     @Test
     void duplicateReadIsIgnoredWithoutAlert() {
-        var d = AccessRules.decide(new Situation(true, true, true, true, false, 0, 0));
+        var d = AccessRules.decide(new Situation(true, true, true, true, false, 0, 0, false));
         assertEquals(Outcome.IGNORED, d.outcome());
         assertNull(d.alertType());
     }
 
     @Test
     void unreadablePlateIsRefused() {
-        var d = AccessRules.decide(new Situation(false, false, false, false, false, 5, 0));
+        var d = AccessRules.decide(new Situation(false, false, false, false, false, 5, 0, false));
         assertEquals(Outcome.REFUSED, d.outcome());
         assertEquals("invalid_plate", d.code());
     }

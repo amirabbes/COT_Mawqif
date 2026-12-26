@@ -43,6 +43,9 @@ public class AccessManager {
     private final Duration freePeriod = Duration.ofMinutes(ConfigProvider.getConfig()
             .getOptionalValue("mawqif.tariff.free-minutes", Integer.class).orElse(15));
 
+    private final boolean reservationRequired = ConfigProvider.getConfig()
+            .getOptionalValue("mawqif.access.reservation-required", Boolean.class).orElse(true);
+
     @Inject
     private VisitRepository visitRepository;
     @Inject
@@ -68,7 +71,7 @@ public class AccessManager {
         var plate = normalizeOrNull(rawPlate);
         if (plate == null) {
             var visit = Visit.of(parkingId, rawPlate == null ? "?" : rawPlate, at);
-            refuse(visit, AccessRules.decide(new Situation(false, false, false, false, false, 0, 0)));
+            refuse(visit, AccessRules.decide(new Situation(false, false, false, false, false, 0, 0, reservationRequired)));
             return;
         }
 
@@ -87,7 +90,8 @@ public class AccessManager {
         int free = Math.max(0, Math.min(parking.getFreeSlots(), parking.getTotalSlots() - inside.size()));
 
         var decision = AccessRules.decide(new Situation(true, duplicate,
-                blacklistRepository.findById(plate).isPresent(), alreadyInside, mine.isPresent(), free, pending));
+                blacklistRepository.findById(plate).isPresent(), alreadyInside, mine.isPresent(), free, pending,
+                reservationRequired));
 
         if (decision.outcome() == Outcome.IGNORED) {
             LOG.fine("vehicle_entered ignoré (" + decision.code() + ") : " + plate);

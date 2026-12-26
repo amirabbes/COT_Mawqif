@@ -26,9 +26,6 @@ from .knowledge import Chunk, Index, normalize
 from .live import describe
 from .tarif import price_fact
 
-# Prompt système versionné (prompts/assistant-qa.txt, voir prompts.py). Gardé ici pour les tests.
-SYSTEM = prompts.local("assistant-qa").text
-
 # Mots qui signalent une question sur l'état actuel des places (accents ignorés).
 LIVE_WORDS = re.compile(r"\b(place|places|libre|libres|complet|complete|dispo|disponible|disponibles|disponibilite|"
                         r"occupe|occupee|occupation|maintenant|actuellement|reste|restantes?)\b")

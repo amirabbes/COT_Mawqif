@@ -101,14 +101,5 @@ def score(name: str, value: float | str, comment: str | None = None) -> None:
     _safe(lambda: get_client().score_current_trace(name=name, value=value, comment=comment))
 
 
-def current_trace_id() -> str | None:
-    if not ENABLED:
-        return None
-    try:
-        return get_client().get_current_trace_id()
-    except Exception:  # noqa: BLE001
-        return None
-
-
 def flush() -> None:
     _safe(lambda: get_client().flush())

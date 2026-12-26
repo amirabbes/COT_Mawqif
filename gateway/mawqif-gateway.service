@@ -1,13 +1,18 @@
 [Unit]
-Description=Passerelle Mawqif (presence MQTT aupres des backends)
+Description=Passerelle Mawqif (camera, barriere, MQTT)
 After=network-online.target avahi-daemon.service
 Wants=network-online.target
 # Ne jamais abandonner apres des echecs repetes.
 StartLimitIntervalSec=0
 
 [Service]
-ExecStart=/usr/bin/python3 /opt/mawqif-gateway/mawqif_gateway.py
+ExecStart=/opt/mawqif-gateway/venv/bin/python /opt/mawqif-gateway/mawqif_gateway.py
 EnvironmentFile=/etc/mawqif-gateway.env
+# HOME : modele de detection telecharge par install.sh. Dossier courant : fichiers temporaires de lgpio (servo).
+Environment=HOME=/opt/mawqif-gateway/home
+StateDirectory=mawqif-gateway
+WorkingDirectory=/var/lib/mawqif-gateway
+SupplementaryGroups=gpio video
 Restart=always
 RestartSec=5
 DynamicUser=yes

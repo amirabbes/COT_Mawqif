@@ -1,4 +1,4 @@
-package tn.supcom.cot.iam.controllers.repositories;
+package tn.supcom.cot.core.controllers.repositories;
 
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;

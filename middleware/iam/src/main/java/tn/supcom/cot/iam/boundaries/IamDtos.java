@@ -12,13 +12,6 @@ import java.util.List;
 public final class IamDtos {
     private IamDtos() {}
 
-    /** Erreur application/problem+json (RFC 9457). */
-    public record Problem(String type, String title, int status, String detail) {
-        public static Problem of(int status, String title, String detail) {
-            return new Problem("about:blank", title, status, detail);
-        }
-    }
-
     public record TokenRequest(
             @JsonbProperty("grant_type") String grantType,
             @JsonbProperty("client_id") String clientId,

@@ -129,6 +129,7 @@ public class ReservationManager {
         if (!PLATE.matcher(plate).matches()) {
             throw new BadRequestException("Plaque invalide : 3 à 20 caractères parmi lettres, chiffres, espace et tiret.");
         }
-        return plate;
+        // « 123TUN4567 », « 123-tun-4567 » -> « 123 TUN 4567 » : l'écriture lue par la caméra.
+        return plate.replaceAll("^(\\d{1,3})[ -]?TUN[ -]?(\\d{1,4})$", "$1 TUN $2");
     }
 }

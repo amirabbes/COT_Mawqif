@@ -1,5 +1,6 @@
 package tn.supcom.cot.api.controllers.repositories;
 
+import tn.supcom.cot.core.controllers.repositories.AbstractMongoRepository;
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.model.Sorts;
 import jakarta.enterprise.context.Dependent;

@@ -850,7 +850,7 @@ components:
         decision:
           type: string
           description: Règle appliquée.
-          enum: [free_slot, reservation, parking_full, blacklisted, already_inside, invalid_plate, exit_without_entry]
+          enum: [free_slot, reservation, no_reservation, parking_full, blacklisted, already_inside, invalid_plate, exit_without_entry]
         message: { type: [string, "null"] }
         reservationId: { type: [string, "null"] }
         entryAt: { type: [string, "null"], format: date-time }

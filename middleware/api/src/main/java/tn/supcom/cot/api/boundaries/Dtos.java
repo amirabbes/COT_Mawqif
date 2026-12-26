@@ -116,13 +116,6 @@ public final class Dtos {
 
     public record OpenBarrierRequest(String reason) {}
 
-    /** Erreur "problem+json" (RFC 9457). */
-    public record Problem(String type, String title, int status, String detail) {
-        public static Problem of(int status, String title, String detail) {
-            return new Problem("about:blank", title, status, detail);
-        }
-    }
-
     /** Enveloppe des messages WebSocket (voir docs/contracts/README.md). */
     public record Envelope(String type, Object data, Instant ts) {
         public static Envelope of(String type, Object data) {

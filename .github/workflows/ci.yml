@@ -104,7 +104,7 @@ jobs:
       - run: python -m pytest -q
 
   vision:
-    name: Vision de la passerelle (tests)
+    name: Vision et barrière de la passerelle (tests)
     runs-on: ubuntu-26.04
     defaults:
       run:
@@ -118,6 +118,9 @@ jobs:
           cache-dependency-path: vision/requirements*.txt
       - run: pip install -r requirements-dev.txt
       - run: python -m pytest -q
+      - name: Barrière de la Raspberry Pi (sans matériel)
+        run: python -m pytest -q
+        working-directory: gateway
 
   assistant:
     name: Assistant IA (tests, sans appel au modèle)

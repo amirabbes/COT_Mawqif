@@ -1,4 +1,4 @@
-package tn.supcom.cot.api.controllers.repositories;
+package tn.supcom.cot.core.controllers.repositories;
 
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoCollection;
@@ -13,10 +13,11 @@ import java.util.Date;
 import java.util.List;
 import java.util.Optional;
 
-abstract class AbstractMongoRepository<T extends NosqlEntity> {
+/** Base des dépôts MongoDB des deux services ; chacun a sa base : jnosql.document.database (cot_db ou iam_db). */
+public abstract class AbstractMongoRepository<T extends NosqlEntity> {
     private final MongoCollection<Document> collection;
 
-    AbstractMongoRepository(MongoClient client, String collectionName) {
+    protected AbstractMongoRepository(MongoClient client, String collectionName) {
         var databaseName = ConfigProvider.getConfig().getValue("jnosql.document.database", String.class);
         this.collection = client.getDatabase(databaseName).getCollection(collectionName, Document.class);
     }

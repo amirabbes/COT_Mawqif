@@ -20,16 +20,15 @@ lues par la caméra. Le même tarif s'applique avec ou sans réservation.
 <!-- mots-clés : entrer, accès, ouverture, la barrière s'ouvre, plaque reconnue, caméra -->
 
 Il n'y a pas de ticket : la caméra de l'entrée lit la plaque d'immatriculation et le système décide seul.
-La barrière s'ouvre si l'une de ces conditions est remplie :
-- la plaque a une réservation en cours dans ce parking (accepté dès 15 minutes avant le début de la réservation) ;
-- il reste une place libre qui n'est pas gardée pour une réservation.
+La barrière s'ouvre si la plaque a une réservation en cours dans ce parking (accepté dès 15 minutes avant le début
+de la réservation). Sans réservation à cette heure, l'entrée est refusée, même s'il reste des places libres.
 Une réservation est consommée à l'entrée : elle ne sert qu'une fois.
 
 ## Refus d'entrée
 <!-- mots-clés : barrière fermée, ne s'ouvre pas, pas ouverte, bloqué, refusé, refus, pourquoi, problème, complet -->
 
 L'entrée est refusée dans ces cas :
-- le parking est complet, ou les places restantes sont gardées pour des réservations en cours ;
+- la plaque n'a pas de réservation à cette heure ;
 - la plaque est illisible (plaque sale, masquée ou abîmée) ;
 - la plaque est sur la liste noire de l'exploitant ;
 - la même plaque est déjà enregistrée à l'intérieur du parking (cela peut signaler une plaque clonée).

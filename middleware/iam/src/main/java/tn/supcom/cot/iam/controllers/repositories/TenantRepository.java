@@ -1,5 +1,6 @@
 package tn.supcom.cot.iam.controllers.repositories;
 
+import tn.supcom.cot.core.controllers.repositories.AbstractMongoRepository;
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.model.IndexOptions;
 import com.mongodb.client.model.Indexes;

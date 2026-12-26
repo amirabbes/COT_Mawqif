@@ -112,7 +112,7 @@ sequenceDiagram
 | mTLS avec certificats X.509 | ✅ | un certificat client par objet et par service (`infra/setup-dev.sh`) sur les ports TLS des deux brokers ; le nom du certificat est l'identité, avec des droits par identité (ACL) : une caméra ne peut ni commander la barrière ni parler pour un autre objet. Testé en local, y compris les refus (voir [`infra/mosquitto/README.md`](infra/mosquitto/README.md)) |
 | File d'attente hors ligne | ✅ | broker sur la passerelle (`infra/mosquitto-passerelle/`), relié au cloud par un pont MQTT : si la liaison est coupée, les messages sont gardés puis envoyés au retour, et une alerte signale la coupure (voir [`infra/mosquitto-passerelle/README.md`](infra/mosquitto-passerelle/README.md)) |
 | Vision, lecture de plaque | ✅ | `vision/` : détection YOLOv9, lecture par un modèle réentraîné sur des plaques tunisiennes, vote sur plusieurs images, publication MQTT comme `camera-entree`. 93,5 % de plaques lues exactement (124 plaques jamais vues à l'entraînement), contre environ 50 % avec les modèles existants. Format standard « 123 TUN 4567 » seulement (voir [`vision/README.md`](vision/README.md)) |
-| Raspberry Pi, caméras, capteurs, barrière (matériel) | 🟡 | la Raspberry Pi se connecte aux brokers (PC local ou AWS) et signale sa présence (voir [`gateway/README.md`](gateway/README.md)) ; caméras, capteurs et barrière sont encore remplacés par le simulateur (`simulator/`) et par des vidéos, y compris la détection des voitures mal garées |
+| Raspberry Pi, caméras, capteurs, barrière (matériel) | 🟡 | code de la Raspberry Pi prêt : caméra d'entrée, lecture de plaque, servo de la barrière sur GPIO18, connexion aux brokers (voir [`gateway/README.md`](gateway/README.md)). Testé de bout en bout avec une vidéo et un servo simulé, pas encore avec la vraie caméra ni le vrai servo ; places, capteur de distance et caméra intérieure sont encore simulés (`simulator/`) |
 | Assistant IA (RAG, LangGraph) | ✅ | `assistant/` : règlement indexé (BM25), graphe LangGraph, modèle local gratuit (Ollama, `llama3.2:3b`) ou Claude, repli sans modèle ; lecture seule, compte connecté obligatoire. Répond aux questions (panneau « Assistant »), explique les incidents (bouton « Expliquer » des notifications et des alertes), rédige le rapport de l'administrateur (« Rapport IA » du panneau Indicateurs) ; chiffres et actions calculés par le code, texte du modèle contrôlé. **Testé en local** (voir « Agent IA : testé en local » ci-dessous) |
 | LLMOps Langfuse | ✅ | Langfuse auto-hébergé (`docker compose --profile llmops up -d`) : une trace par question, explication ou rapport ; prompts versionnés (`assistant/prompts`, publiés par `scripts/publier_prompts.py`) ; scores des contrôles automatiques et de l'évaluation (`eval/evaluer.py`, 41/41) |
 
@@ -209,7 +209,7 @@ Pas encore en place : OIDC (voir le tableau d'avancement).
 middleware/      backend Java : core (commun), iam (comptes, JWT), api (REST, WebSocket, MQTT)
 frontend/        admin-app (PWA exploitant), driver-app (PWA automobiliste)
 simulator/       simulateur des objets IoT (Python)
-gateway/         service de la Raspberry Pi : connexion aux brokers MQTT, présence
+gateway/         programme de la Raspberry Pi : caméra d'entrée, barrière (servo), connexion aux brokers MQTT
 coap-gateway/    serveur CoAPS de la passerelle : capteurs en CoAP sur DTLS 1.2, republiés sur MQTT (Python)
 vision/          caméra d'entrée : détection et lecture des plaques, flux annoté (Python) ; entrainement/ : étiquettes
                  et scripts pour refaire le modèle
@@ -220,7 +220,7 @@ infra/           configuration locale : Mosquitto (cloud et passerelle), Node-RE
 deploy/aws/      déploiement en production : Terraform, scripts du serveur, Caddy
 tests/           tests de bout en bout (REST Client, MongoDB)
 scripts/         démonstration du pipeline MQTT
-docs/            cahier des charges, architecture, contrats API et MQTT
+docs/            cahier des charges, architecture, contrats API et MQTT, OU_EST_LE_CODE.md (code de chaque fonctionnalité)
 ```
 
 ---
@@ -283,6 +283,10 @@ MongoDB : `mongodb://<MONGO_USER>:<MONGO_PASSWORD>@localhost:27018/cot_db?authSo
 Après une mise à jour du dépôt, relancer `bash infra/setup-dev.sh` : il crée les certificats manquants (mTLS) sans
 toucher à ceux qui existent.
 
+**Réservation obligatoire** : par défaut, la barrière ne s'ouvre que pour une plaque qui a une réservation à cette heure.
+Les voitures du simulateur n'en ont pas et sont donc refusées ; pour les accepter tant qu'il reste une place libre, mettre
+`RESERVATION_REQUIRED=false` dans `.env`, puis `docker compose up -d`.
+
 Pour la démonstration des notifications : réserver une place dans la PWA automobiliste, puis lancer le simulateur
 avec la plaque réservée, `python simulator\simulator.py --plates "123 TUN 4567"` : ses incidents (mauvais
 stationnement avec photo) arrivent dans la cloche de l'automobiliste.
@@ -333,7 +337,7 @@ marchent pas : Terraform y génère des mots de passe aléatoires (voir « Dépl
   directement dans le conteneur Mosquitto.
 - `tests/mongodb-playground.mongodb.js` (extension VS Code « MongoDB ») : affiche le contenu de chaque collection.
 - Tests automatiques (aussi exécutés par la CI) : JUnit du backend (règles d'accès, KPI, prévision, preuves),
-  `python -m pytest -q` dans `assistant/`, `coap-gateway/` et `vision/`, `python simulator/check_contract.py` (contrat MQTT).
+  `python -m pytest -q` dans `assistant/`, `coap-gateway/`, `gateway/` et `vision/`, `python simulator/check_contract.py` (contrat MQTT).
 - Précision de la lecture de plaque : `vision/entrainement/evaluer.py` (voir
   [`vision/entrainement/README.md`](vision/entrainement/README.md)).
 - Qualité de l'agent IA : `python assistant/eval/evaluer.py` (41 questions ; scores envoyés à Langfuse s'il tourne).

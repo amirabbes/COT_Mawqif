@@ -1,21 +1,26 @@
 #!/usr/bin/env bash
 # Installe la passerelle Mawqif sur la Raspberry Pi. Relançable sans risque (ne touche pas aux réglages existants).
-#   sudo bash install.sh        (depuis le dossier qui contient ces fichiers)
+#   sudo bash gateway/install.sh        (dépôt cloné sur la Pi, ou dossiers gateway/ et vision/ copiés côte à côte)
 set -euo pipefail
 
 [ "$(id -u)" = 0 ] || { echo "A lancer avec sudo." >&2; exit 1; }
 src="$(cd "$(dirname "$0")" && pwd)"
 app=/opt/mawqif-gateway
 
-install -d "$app"
-install -m 644 "$src/mawqif_gateway.py" "$app/"
-[ -d "$src/vendor" ] && cp -r "$src/vendor" "$app/"
+apt-get update -qq
+apt-get install -y -qq python3-venv python3-paho-mqtt python3-gpiozero python3-lgpio python3-picamera2
+
+install -d "$app/home"
+install -m 644 "$src"/*.py "$app/"
+rm -rf "$app/mawqif_vision" "$app/models"
+cp -R "$src/../vision/mawqif_vision" "$src/../vision/models" "$app/"
+
+[ -d "$app/venv" ] || python3 -m venv --system-site-packages "$app/venv"
+"$app/venv/bin/pip" install -q --disable-pip-version-check -r "$src/requirements.txt"
+# Charge les deux modeles une fois : telecharge le detecteur et verifie que tout s'importe.
+(cd "$app" && HOME="$app/home" venv/bin/python -c "from mawqif_vision.moteur import Moteur; Moteur(); print('modeles : OK')")
 # Le service tourne avec un utilisateur restreint : il doit pouvoir lire les fichiers copiés (ex. depuis Windows).
 chmod -R a+rX "$app"
-
-if ! python3 -c "import sys; sys.path.append('$app/vendor'); import paho.mqtt.client" 2>/dev/null; then
-  apt-get update && apt-get install -y python3-paho-mqtt
-fi
 
 if [ ! -f /etc/mawqif-gateway.env ]; then
   install -m 600 "$src/gateway.env.example" /etc/mawqif-gateway.env

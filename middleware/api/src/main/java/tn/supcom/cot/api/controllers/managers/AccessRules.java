@@ -37,7 +37,9 @@ public final class AccessRules {
             /** Places libres selon les capteurs et les passages en cours (le plus petit des deux). */
             int freeSlots,
             /** Réservations en cours dont la voiture n'est pas encore entrée : places à garder. */
-            int pendingReservations) {}
+            int pendingReservations,
+            /** Vrai : une place libre ne suffit pas, il faut une réservation (mawqif.access.reservation-required). */
+            boolean reservationRequired) {}
 
     /**
      * Résultat. {@code code} est enregistré dans le passage ; {@code alertType} est l'alerte à lever (ou null).
@@ -62,6 +64,9 @@ public final class AccessRules {
         }
         if (s.hasReservation()) {
             return new Decision(Outcome.ACCEPTED, "reservation", null, "Entrée sur réservation");
+        }
+        if (s.reservationRequired()) {
+            return new Decision(Outcome.REFUSED, "no_reservation", "plate_refused", "Pas de réservation à cette heure");
         }
         if (s.freeSlots() - s.pendingReservations() > 0) {
             return new Decision(Outcome.ACCEPTED, "free_slot", null, "Place disponible");
