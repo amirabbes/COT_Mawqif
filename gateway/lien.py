@@ -40,7 +40,7 @@ class Lien:
             self.client.tls_set(ca_certs=os.environ.get(f"{nom}_CA") or None, cert_reqs=ssl.CERT_REQUIRED)
         self.client.username_pw_set(user, mdp)
         self.client.will_set(f"things/{objet}/status", self._statut("offline"), qos=1, retain=True)
-        self.client.reconnect_delay_set(min_delay=1, max_delay=30)
+        self.client.reconnect_delay_set(min_delay=1, max_delay=5)
         self.client.on_connect = self._connecte
         self.client.on_disconnect = self._deconnecte
         self.client.on_connect_fail = self._echec
@@ -50,7 +50,7 @@ class Lien:
         return json.dumps({"state": etat, "parking": self.parking, "fw": VERSION})
 
     def demarrer(self) -> None:
-        self.client.connect_async(self.hote, self.port, keepalive=30)
+        self.client.connect_async(self.hote, self.port, keepalive=5)  # Pi coupée : le broker le voit en 7 s environ
         self.client.loop_start()  # réessaie sans fin, y compris si le nom ne se résout pas encore
 
     def annoncer(self) -> None:

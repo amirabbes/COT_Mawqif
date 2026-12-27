@@ -9,6 +9,7 @@ from pathlib import Path
 # Dépôt : ../vision ; sur la Pi, install.sh copie mawqif_vision à côté de ce fichier.
 sys.path.append(str(Path(__file__).resolve().parent.parent / "vision"))
 log = logging.getLogger("mawqif-gateway")
+LUMIERE_MIN = 12  # luminosité moyenne (0 à 255) : en dessous, l'objectif est couvert ou il fait noir
 
 
 def ouvrir(source: str):
@@ -23,7 +24,13 @@ def ouvrir(source: str):
                 cam = Picamera2()
                 cam.configure(cam.create_video_configuration({"size": (1640, 1232), "format": "RGB888"}))  # champ complet
                 cam.start()
-                return cam.capture_array, cam.close  # « RGB888 » de libcamera est du BGR en mémoire, comme OpenCV
+
+                def lire_csi():
+                    try:
+                        return cam.capture_array(wait=5)  # « RGB888 » de libcamera est du BGR en mémoire, comme OpenCV
+                    except TimeoutError:
+                        raise RuntimeError("plus d'image, vérifier la nappe") from None
+                return lire_csi, cam.close
         except ImportError:
             pass
         if source == "csi":
@@ -42,8 +49,17 @@ def ouvrir(source: str):
     return lire, cap.release
 
 
+def attendre_image(lire, stop: threading.Event, duree_s: float = 5.0) -> None:
+    """Attend une image assez claire (la caméra règle sa luminosité en 1 à 2 s) ; sinon, erreur."""
+    fin = time.monotonic() + duree_s
+    while lire().mean() < LUMIERE_MIN:
+        if time.monotonic() > fin:
+            raise RuntimeError("image noire (objectif couvert ou pas de lumière)")
+        stop.wait(0.3)
+
+
 def surveiller(liens: list, parking: str, stop: threading.Event) -> None:
-    """Boucle sans fin ; caméra débranchée : l'objet camera-entree passe hors ligne et on réessaie."""
+    """Boucle sans fin ; caméra absente, muette ou image noire : camera-entree passe hors ligne et on réessaie."""
     from mawqif_vision.flux import Compteur, Diffusion, annoter, servir
     from mawqif_vision.moteur import Moteur
     from mawqif_vision.suivi import Suivi
@@ -56,6 +72,7 @@ def surveiller(liens: list, parking: str, stop: threading.Event) -> None:
         fermer = None
         try:
             lire, fermer = ouvrir(os.environ.get("CAMERA") or "")
+            attendre_image(lire, stop)
             log.info("caméra : prête")
             for lien in liens:
                 lien.demarrer()
@@ -63,6 +80,9 @@ def surveiller(liens: list, parking: str, stop: threading.Event) -> None:
             suivi, compteur, debut = Suivi(perdue_apres_s=3.0), Compteur(), time.monotonic()
             while not stop.is_set():
                 image = lire()
+                if image.mean() < LUMIERE_MIN:
+                    attendre_image(lire, stop)
+                    continue
                 for e in suivi.maj(moteur.lire(image), time.monotonic() - debut):
                     log.info("plaque lue : %s (confiance %.2f)", e.plaque, e.confiance)
                     message = {"event": e.type, "parking": parking, "plate": e.plaque, "confidence": round(e.confiance, 3)}

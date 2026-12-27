@@ -17,7 +17,7 @@ La Pi ne décide jamais : elle envoie la plaque, et n'ouvre que sur une commande
 | `tests/` | tests de la barrière sans matériel |
 
 Dans la console exploitant (onglet **Objets**) la Pi apparaît comme trois objets : `passerelle`, `camera-entree`, `barriere`.
-Si on coupe le courant ou le réseau, le broker les passe hors ligne (*Last Will*, environ 45 s). L'adresse IP de la Pi
+Si on coupe le courant ou le réseau, le broker les passe hors ligne (*Last Will*, moins de 10 s). L'adresse IP de la Pi
 n'a aucune importance : c'est elle qui se connecte.
 
 ## Branchement
@@ -61,6 +61,9 @@ journalctl -u mawqif-gateway -f      # « connecté », « caméra : prête », 
 ```
 
 - Régler la caméra : définir `VISION_STREAM_TOKEN`, puis ouvrir `http://<pi>:8091/stream.mjpg?token=<valeur>`.
+- `camera-entree` passe hors ligne (avec une alerte) si la caméra est absente, ne donne plus d'image pendant 5 s, ou
+  ne voit que du noir. La nappe se branche Pi éteinte : après l'avoir remise, redémarrer la Pi.
+- Un servo n'a pas de retour : `barriere` en ligne veut dire que la Pi peut le commander, pas qu'il a bougé.
 - Tester le servo seul : bouton « Ouvrir la barrière » de la console exploitant.
 - Régler les positions : `SERVO_CLOSED_DEG`, `SERVO_OPEN_DEG` ; durée d'ouverture : `BARRIER_OPEN_S`.
 - La même voiture est refusée tant qu'elle est « à l'intérieur ». Une réservation ne sert qu'une fois.

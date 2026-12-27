@@ -43,6 +43,7 @@ services:
       - -c
       - |
         set -e
+        rm -rf /build/*   # conteneur réutilisé : sinon les fichiers supprimés du dépôt resteraient
         tar -C /src --exclude=node_modules --exclude=dist -cf - . | tar -C /build -xf -
         for app in driver-app admin-app; do
           (cd /build/$$app && npm ci --no-audit --no-fund && npm run build)

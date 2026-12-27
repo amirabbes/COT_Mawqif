@@ -1,7 +1,8 @@
 [Unit]
 Description=Passerelle Mawqif (camera, barriere, MQTT)
-After=network-online.target avahi-daemon.service
-Wants=network-online.target
+# Pas de network-online.target : sur un cable direct vers un PC (sans DHCP) il retarde le demarrage d'une minute.
+# La passerelle reessaie seule tant que le reseau n'est pas pret.
+After=NetworkManager.service avahi-daemon.service
 # Ne jamais abandonner apres des echecs repetes.
 StartLimitIntervalSec=0
 

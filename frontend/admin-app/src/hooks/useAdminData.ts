@@ -65,16 +65,20 @@ export function useAdminData(enabled: boolean): AdminData {
       if (!cancelled) setError(e instanceof ApiError ? `${e.status} — ${e.message}` : 'Erreur inattendue')
     }
 
-    api.listParkings().then(async (list) => {
-      if (cancelled) return
-      latestParkings.current = list
-      setParkings(list)
-      setOccupancy([{ t: Date.now(), rate: rateOf(list) }])
-      const entries = await Promise.all(list.map(async (p) => [p.id, await api.listSlots(p.id)] as const))
-      if (!cancelled) setSlots(Object.fromEntries(entries))
-    }).catch(fail)
-    api.listThings().then((l) => { if (!cancelled) setThings(l) }).catch(fail)
-    api.listAlerts({ limit: 50 }).then((l) => { if (!cancelled) setAlerts(l) }).catch(fail)
+    // Relancé à chaque (re)connexion du WebSocket : les changements manqués pendant une coupure sont rattrapés.
+    const load = () => {
+      api.listParkings().then(async (list) => {
+        if (cancelled) return
+        latestParkings.current = list
+        setParkings(list)
+        setOccupancy((h) => [...h, { t: Date.now(), rate: rateOf(list) }].slice(-240))
+        const entries = await Promise.all(list.map(async (p) => [p.id, await api.listSlots(p.id)] as const))
+        if (!cancelled) setSlots(Object.fromEntries(entries))
+      }).catch(fail)
+      api.listThings().then((l) => { if (!cancelled) setThings(l) }).catch(fail)
+      api.listAlerts({ limit: 50 }).then((l) => { if (!cancelled) setAlerts(l) }).catch(fail)
+    }
+    load()
 
     const stop = connectLive(
       'admin',
@@ -114,7 +118,10 @@ export function useAdminData(enabled: boolean): AdminData {
             break
         }
       },
-      setLive,
+      (status) => {
+        setLive(status)
+        if (status === 'open') { setError(null); load() }
+      },
       true,
     )
 
