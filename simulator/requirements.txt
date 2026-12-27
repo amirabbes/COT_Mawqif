@@ -1,2 +1,3 @@
-paho-mqtt>=2.0# Mode --capteurs coap (sans DTLS). Pour coaps, utiliser l'image Docker (DTLSSocket compilé).
+paho-mqtt>=2.0
+# Mode --capteurs coap (sans DTLS). Pour coaps, utiliser l'image Docker (DTLSSocket compilé).
 aiocoap>=0.4.17
